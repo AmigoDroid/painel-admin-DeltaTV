@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "./server-monitor.css";
 import {
   serverHealthLabel,
-  serverLatency,
   readableHost,
 } from "./server-health.js";
 
@@ -22,6 +21,54 @@ const date = (value) =>
         timeStyle: "short",
       })
     : "Nunca";
+
+export function useServerMetrics(api,endpoint,visibleIds) {
+  const [metrics,setMetrics] = useState({});
+  useEffect(() => {
+    let active = true, timer;
+    setMetrics({});
+    if (!visibleIds) return;
+    async function update() {
+      try {
+        if (!document.hidden) {
+          const ids = visibleIds.split(",");
+          const values = {};
+          for (let i=0; i<ids.length && active; i+=50) {
+            Object.assign(values,await api(endpoint,{query:{metrics:ids.slice(i,i+50).join(",")}}));
+          }
+          if (active) setMetrics(values);
+        }
+      } catch {
+        if (active) setMetrics({});
+      } finally {
+        if (active) timer=setTimeout(update,2000);
+      }
+    }
+    update();
+    return () => {active=false;clearTimeout(timer);};
+  },[endpoint,visibleIds,api]);
+  return metrics;
+}
+
+export function ProbeTimes({sample,latencyMs,lastCheckedAt}) {
+  const stamp = value => value ? new Date(value).toLocaleTimeString("pt-BR") : "—";
+  let http = latencyMs == null ? "Sem medição" : latencyMs+" ms (média)";
+  if (sample?.httpStatus) http = sample.httpMs+" ms · HTTP "+sample.httpStatus;
+  else if (sample?.httpError) http = sample.httpError+" · "+sample.httpMs+" ms";
+  const ping = sample?.pingMs != null ? sample.pingMs+" ms" :
+    sample?.pingAt ? "Sem resposta ICMP" : "Sem medição";
+  return <>
+    <div>
+      <span>Ping ICMP</span><strong>{ping}</strong>
+      <small>{stamp(sample?.pingAt)}</small>
+    </div>
+    <div>
+      <span>Resposta HTTP</span><strong>{http}</strong>
+      <small>{stamp(sample?.httpAt || lastCheckedAt)}</small>
+      {sample?.queueMs >= 250 && <small>Fila: {sample.queueMs} ms</small>}
+    </div>
+  </>;
+}
 
 export default function ServerMonitorView({
   scope = "admin",
@@ -109,6 +156,8 @@ export default function ServerMonitorView({
       window.removeEventListener("visibilitychange", schedule);
     };
   }, [refresh]);
+  const visibleIds = data?.rows?.filter(row=>row.configuredStatus==="active").map(row=>row.id).join(",") || "";
+  const metrics = useServerMetrics(api,endpoint,visibleIds);
   const summary = data?.summary || {};
   return (
     <div className="srv-monitor">
@@ -254,16 +303,8 @@ export default function ServerMonitorView({
                   {readableHost(server.baseUrl)}
                 </p>
                 <div className="srv-item-metrics">
-                  <div>
-                    <span>Resposta HTTP</span>
-                    <strong>
-                      {server.healthStatus === "unknown" ||
-                      server.healthStatus === "disabled" ||
-                      server.latencyMs == null
-                        ? "—"
-                        : serverLatency(server)}
-                    </strong>
-                  </div>
+                  <ProbeTimes sample={metrics[server.id]} latencyMs={server.healthStatus==="unknown" || server.configuredStatus!=="active"?null:server.latencyMs}
+                    lastCheckedAt={server.lastCheckedAt}/>
                   <div>
                     <span>Prioridade manual</span>
                     <strong>{server.priority ?? "—"}</strong>
