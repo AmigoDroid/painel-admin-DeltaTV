@@ -5,8 +5,10 @@ import { fmtMoney } from "../ui.jsx";
 import "./white-label.css";
 import RokuBuildManager from "./RokuBuildManager.jsx";
 const ROOT = "/admin/white-label";
-const initial = { partnerId: "", name: "", appKey: "", status: "draft", planType: "limited", activationLimit: "100", monthlyFeeCents: "9900", paidThrough: "", logoUrl: "", downloadUrl: "", notes: "" };
-const statuses = { draft: "Em preparação", active: "Ativo", suspended: "Suspenso", archived: "Arquivado", payment_required: "Pendente de pagamento", owner_inactive: "Titular inativo" };
+const initial = { partnerId: "", name: "", appKey: "", status: "draft", planType: "limited", activationLimit: "100", monthlyFeeCents: "9900", paidThrough: "", logoUrl: "", downloadUrl: "", notes: "", billingExempt: false, overridePlan: false };
+const initialAuth = { partnerId: "", name: "", planType: "unlimited", activationLimit: "100", billingExempt: true, monthlyFee: "0.00", paidThrough: "", overridePlan: false };
+const statuses = { draft: "Em preparação", active: "Ativo", suspended: "Suspenso", archived: "Arquivado", payment_required: "Pendente de pagamento", owner_inactive: "Titular inativo", pending: "Aguardando autorização", rejected: "Recusado" };
+const when = v => v ? new Date(v).toLocaleString("pt-BR") : "—";
 const inputAmount = n => Number.isFinite(Number(n)) ? String((Number(n) / 100).toFixed(2)) : "0.00";
 const cents = n => Math.round(Number(n) * 100);
 const errText = e => e?.message || "Falha ao salvar os dados.";
@@ -18,13 +20,25 @@ export default function WhiteLabel() {
   const [form, setForm] = useState(null), [serverForm, setServerForm] = useState(null), [payment, setPayment] = useState(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [activationPage, setActivationPage] = useState(1);
+  const [view, setView] = useState("apps"); // apps | pending
+  const [pendingCount, setPendingCount] = useState(0), [authForm, setAuthForm] = useState(null);
   const load = useCallback(async () => {
     try {
-      const r = await api(ROOT, { query: { page, pageSize: 20, q: search } });
-      setApps(r.data || []); setMeta(r.meta || {});
+      const [r, c] = await Promise.all([
+        api(ROOT, { query: { page, pageSize: 20, q: search, status: view === "pending" ? "pending" : "" } }),
+        api(`${ROOT}/pending-count`),
+      ]);
+      setApps(r.data || []); setMeta(r.meta || {}); setPendingCount(c?.count || 0);
     } catch (e) { setError(errText(e)); }
-  }, [page, search]);
+  }, [page, search, view]);
   useEffect(() => { void load(); }, [load]);
+  // Um app novo se anunciou (ou alguém mexeu na fila): atualiza sem recarregar a página.
+  useEffect(() => {
+    const onChange = e => { const t = e.detail?.topic; if (!t || t === "white-label" || t === "data") void load(); };
+    window.addEventListener("realtime-change", onChange);
+    const timer = setInterval(() => void load(), 30000);
+    return () => { window.removeEventListener("realtime-change", onChange); clearInterval(timer); };
+  }, [load]);
   const reloadDetail = useCallback(async () => {
     if (!chosen?.id) return;
     try {
@@ -50,7 +64,8 @@ export default function WhiteLabel() {
       monthlyFeeCents: cents(form.monthlyFeeCents),
       paidThrough: form.paidThrough || null, logoUrl: form.logoUrl || null, downloadUrl: form.downloadUrl || null,
       notes: form.notes || null };
-    if (form.id) { delete body.partnerId; delete body.appKey; delete body.id; delete body.partnerName; delete body.partnerKind; delete body.activeActivations; delete body.availableActivations; delete body.effectiveStatus; delete body.createdAt; delete body.updatedAt; delete body.appearanceEnabled; }
+    if (form.id) { delete body.partnerId; delete body.appKey; delete body.id; delete body.partnerName; delete body.partnerKind; delete body.activeActivations; delete body.availableActivations; delete body.effectiveStatus; delete body.createdAt; delete body.updatedAt; delete body.appearanceEnabled;
+      for (const k of ["planOverride", "platform", "firstSeenAt", "lastSeenAt", "firstSeenIp", "authorizedAt"]) delete body[k]; }
     const id = form.id;
     const result = await task(() => api(id ? `${ROOT}/${id}` : ROOT, { method: id ? "PATCH" : "POST", body }), "Contrato do aplicativo salvo.");
     if (result) setForm(null);
@@ -79,21 +94,42 @@ export default function WhiteLabel() {
     void task(() => api(`${ROOT}/${chosen.id}/appearance-access`, { method: 'PATCH', body: { enabled } }),
       enabled ? 'Estúdio Visual habilitado.' : 'Estúdio Visual desabilitado.');
   };
-  const openEdit = a => setForm({ ...a, logoUrl: a.logoUrl || "", downloadUrl: a.downloadUrl || "", paidThrough: a.paidThrough || "",
+  const doAuthorize = async e => {
+    e.preventDefault();
+    if (!authForm.partnerId) { setError("Escolha o parceiro dono do aplicativo."); return; }
+    const body = { partnerId: authForm.partnerId, name: authForm.name.trim() || undefined, planType: authForm.planType,
+      activationLimit: authForm.planType === "unlimited" ? null : Number(authForm.activationLimit),
+      billingExempt: authForm.billingExempt, monthlyFeeCents: authForm.billingExempt ? 0 : cents(authForm.monthlyFee),
+      paidThrough: authForm.paidThrough || null, overridePlan: authForm.overridePlan };
+    if (await task(() => api(`${ROOT}/${authForm.id}/authorize`, { method: "POST", body }), "Aplicativo autorizado. O parceiro já pode cadastrar os servidores (DNS).")) setAuthForm(null);
+  };
+  const doReject = a => { if (window.confirm(`Recusar o aplicativo ${a.appKey}? Ele continuará sem acesso.`)) void task(() => api(`${ROOT}/${a.id}/reject`, { method: "POST" }), "Aplicativo recusado."); };
+  const openEdit = a => setForm({ ...a, overridePlan: !!a.planOverride, billingExempt: !!a.billingExempt, logoUrl: a.logoUrl || "", downloadUrl: a.downloadUrl || "", paidThrough: a.paidThrough || "",
     monthlyFeeCents: inputAmount(a.monthlyFeeCents), activationLimit: a.activationLimit || "", notes: a.notes || "" });
   const openNew = () => setForm({ ...initial, monthlyFeeCents: inputAmount(9900) });
   return <div className="adm-wl">
     <header className="page-head"><div><h2>Aplicativos white-label</h2><p className="muted">Venda um aplicativo com painel, servidores próprios e mensalidade. O DeltaTV permanece independente.</p></div>
       <button type="button" className="btn primary" onClick={openNew}>+ Novo aplicativo</button></header>
+    <div className="adm-wl-tabs" role="tablist" aria-label="Aplicativos">
+      <button type="button" role="tab" aria-selected={view === "apps"} className={`btn ${view === "apps" ? "primary" : ""}`} onClick={() => { setView("apps"); setPage(1); setChosen(null); }}>Aplicativos</button>
+      <button type="button" role="tab" aria-selected={view === "pending"} className={`btn ${view === "pending" ? "primary" : ""}`} onClick={() => { setView("pending"); setPage(1); setChosen(null); }}>
+        Aguardando autorização{pendingCount > 0 && <span className="adm-wl-badge" aria-label={`${pendingCount} pendente(s)`}>{pendingCount}</span>}</button>
+    </div>
+    {view === "pending" && <p className="muted">Estes aplicativos abriram nas TVs mas ainda não foram autorizados. Ao autorizar, você escolhe o parceiro dono; o plano do parceiro precisa incluir app próprio — somente você (superadmin) pode liberar por fora do plano. Depois, o parceiro define os servidores (DNS) e os clientes entram só com usuário e senha.</p>}
     <div className="toolbar"><input type="search" placeholder="Buscar aplicativo ou identificador" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}/>
       <button type="button" className="btn" onClick={load}>Atualizar</button></div>
     {error && <p className="adm-wl-error" role="alert">{error}</p>}{notice && <p className="adm-wl-ok" role="status">{notice}</p>}
+    {view === "pending" ? <div className="table-wrap"><table><thead><tr><th>Aplicativo</th><th>Plataforma</th><th>Primeiro acesso</th><th>Último acesso</th><th>IP de origem</th><th /></tr></thead><tbody>
+      {apps.map(a => <tr key={a.id}><td><b>{a.name}</b><br/><small className="mono muted">{a.appKey}</small></td><td>{a.platform || "—"}</td><td>{when(a.firstSeenAt)}</td><td>{when(a.lastSeenAt)}</td><td className="mono">{a.firstSeenIp || "—"}</td>
+        <td><div className="adm-wl-actions"><button className="btn sm primary" onClick={() => setAuthForm({ ...initialAuth, id: a.id, name: a.name })}>Autorizar</button><button className="btn sm danger" onClick={() => doReject(a)}>Recusar</button></div></td></tr>)}
+      {!apps.length && <tr><td colSpan={6} className="muted">Nenhum aplicativo aguardando autorização.</td></tr>}
+    </tbody></table></div> :
     <div className="table-wrap"><table><thead><tr><th>Aplicativo</th><th>Cliente</th><th>Plano</th><th>Mensalidade</th><th>Vigência</th><th>Situação</th><th /></tr></thead><tbody>
       {apps.map(a => <tr key={a.id}><td><b>{a.name}</b><br/><small className="mono muted">{a.appKey}</small></td>
         <td>{a.partnerName || "—"}</td><td>{a.planType === "unlimited" ? "Ilimitado" : `${a.activeActivations}/${a.activationLimit} aparelhos`}</td>
-        <td>{fmtMoney(a.monthlyFeeCents)}</td><td>{a.paidThrough || "Não liberado"}</td><td>{statuses[a.effectiveStatus] || a.effectiveStatus}<br/><small>{a.appearanceEnabled ? "Estúdio Visual liberado" : "Estúdio Visual bloqueado"}</small></td>
+        <td>{a.billingExempt ? "Sem cobrança" : fmtMoney(a.monthlyFeeCents)}</td><td>{a.billingExempt ? "—" : (a.paidThrough || "Não liberado")}</td><td>{statuses[a.effectiveStatus] || a.effectiveStatus}{a.planOverride && <small> · fora do plano</small>}<br/><small>{a.appearanceEnabled ? "Estúdio Visual liberado" : "Estúdio Visual bloqueado"}</small></td>
         <td><button className="btn sm" onClick={() => { setChosen(a); setActivationPage(1); }}>Gerenciar</button></td></tr>)}
-    </tbody></table></div>
+    </tbody></table></div>}
     <div className="pager"><span>{meta.total || 0} aplicativo(s) · página {page}</span><div><button className="btn sm" disabled={page <= 1} onClick={() => setPage(x => x - 1)}>Anterior</button>
       <button className="btn sm" disabled={page >= (meta.totalPages || 1)} onClick={() => setPage(x => x + 1)}>Próxima</button></div></div>
     {chosen && <section className="adm-wl-box"><div className="page-head"><div><h3>{chosen.name}</h3><small className="muted mono">{chosen.appKey} · {chosen.partnerName}</small></div>
@@ -127,11 +163,26 @@ export default function WhiteLabel() {
           {form.planType === "limited" && <label>Quantidade de aparelhos<input type="number" min="1" required value={form.activationLimit} onChange={e => setForm(x => ({ ...x, activationLimit: e.target.value }))}/></label>}</div>
         <div className="row"><label>Mensalidade (R$)<input type="number" min="0" step="0.01" required value={form.monthlyFeeCents} onChange={e => setForm(x => ({ ...x, monthlyFeeCents: e.target.value }))}/></label>
           <label>Pago até<input type="date" value={form.paidThrough} onChange={e => setForm(x => ({ ...x, paidThrough: e.target.value }))}/></label></div>
+        <label className="adm-wl-check"><span><input type="checkbox" checked={!!form.billingExempt} onChange={e => setForm(x => ({ ...x, billingExempt: e.target.checked }))}/> Sem mensalidade (não exige “Pago até”)</span></label>
+        <label className="adm-wl-check"><span><input type="checkbox" checked={!!form.overridePlan} onChange={e => setForm(x => ({ ...x, overridePlan: e.target.checked }))}/> Liberar por fora do plano do parceiro</span><small className="muted">Sem isto, o app só funciona se o plano do parceiro incluir app próprio (vagas de app).</small></label>
         <label>Situação<select value={form.status} onChange={e => setForm(x => ({ ...x, status: e.target.value }))}><option value="draft">Preparando</option><option value="active">Ativo</option><option value="suspended">Suspenso</option><option value="archived">Arquivado</option></select></label>
         <label>Logo (URL pública)<input type="url" maxLength={500} value={form.logoUrl} onChange={e => setForm(x => ({ ...x, logoUrl: e.target.value }))}/></label>
         <label>Link do aplicativo<input type="url" maxLength={500} value={form.downloadUrl} onChange={e => setForm(x => ({ ...x, downloadUrl: e.target.value }))}/></label>
         <label>Observações<textarea maxLength={2000} rows={3} value={form.notes} onChange={e => setForm(x => ({ ...x, notes: e.target.value }))}/></label>
         <div className="adm-wl-actions"><button className="btn" type="button" onClick={() => setForm(null)}>Cancelar</button><button className="btn primary" disabled={busy || !form.partnerId}>Salvar aplicativo</button></div>
+      </div></form></div>}
+    {authForm && <div className="overlay" role="presentation" onMouseDown={e => e.target === e.currentTarget && setAuthForm(null)}><form className="modal adm-wl-modal" onSubmit={doAuthorize} role="dialog" aria-modal="true" aria-label="Autorizar aplicativo">
+      <header><h3>Autorizar aplicativo</h3><button type="button" className="btn sm" onClick={() => setAuthForm(null)}>Fechar</button></header>
+      <div className="modal-body"><label>Parceiro dono do aplicativo</label><PartnerPicker value={authForm.partnerId} onChange={partnerId => setAuthForm(x => ({ ...x, partnerId }))}/>
+        <label>Nome do aplicativo<input required minLength={2} maxLength={120} value={authForm.name} onChange={e => setAuthForm(x => ({ ...x, name: e.target.value }))}/></label>
+        <div className="row"><label>Plano de aparelhos<select value={authForm.planType} onChange={e => setAuthForm(x => ({ ...x, planType: e.target.value }))}><option value="unlimited">Ilimitado</option><option value="limited">X aparelhos</option></select></label>
+          {authForm.planType === "limited" && <label>Quantidade de aparelhos<input type="number" min="1" required value={authForm.activationLimit} onChange={e => setAuthForm(x => ({ ...x, activationLimit: e.target.value }))}/></label>}</div>
+        <label className="adm-wl-check"><span><input type="checkbox" checked={authForm.billingExempt} onChange={e => setAuthForm(x => ({ ...x, billingExempt: e.target.checked }))}/> Sem mensalidade</span></label>
+        {!authForm.billingExempt && <div className="row"><label>Mensalidade (R$)<input type="number" min="0" step="0.01" required value={authForm.monthlyFee} onChange={e => setAuthForm(x => ({ ...x, monthlyFee: e.target.value }))}/></label>
+          <label>Pago até<input type="date" required value={authForm.paidThrough} onChange={e => setAuthForm(x => ({ ...x, paidThrough: e.target.value }))}/></label></div>}
+        <label className="adm-wl-check"><span><input type="checkbox" checked={authForm.overridePlan} onChange={e => setAuthForm(x => ({ ...x, overridePlan: e.target.checked }))}/> Passar por cima do plano do parceiro (somente superadmin)</span>
+          <small className="muted">Se o plano do parceiro não incluir app próprio (ou as vagas acabaram), a autorização é recusada. Marque para liberar mesmo assim; este app não consome vaga do plano.</small></label>
+        <div className="adm-wl-actions"><button type="button" className="btn" onClick={() => setAuthForm(null)}>Cancelar</button><button className="btn primary" disabled={busy || !authForm.partnerId}>Autorizar aplicativo</button></div>
       </div></form></div>}
     {serverForm && <div className="overlay" role="presentation" onMouseDown={e => e.target === e.currentTarget && setServerForm(null)}><form className="modal adm-wl-modal" onSubmit={doServer} role="dialog" aria-modal="true"><header><h3>Servidor Xtream</h3><button type="button" className="btn sm" onClick={() => setServerForm(null)}>Fechar</button></header>
       <div className="modal-body"><label>Nome<input required value={serverForm.name} onChange={e => setServerForm(x => ({ ...x, name: e.target.value }))}/></label>
