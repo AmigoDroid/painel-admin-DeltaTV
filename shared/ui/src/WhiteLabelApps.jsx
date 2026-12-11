@@ -19,6 +19,12 @@ const stateText = {
   owner_inactive: "Conta suspensa",
 };
 const blank = { name: "", baseUrl: "", priority: 0, status: "active" };
+const healthText = {
+  healthy: "Saudável",
+  slow: "Lento",
+  down: "Fora do ar",
+  unknown: "Sem medição",
+};
 
 export default function WhiteLabelApps({ api }) {
   const [apps, setApps] = useState([]);
@@ -29,6 +35,8 @@ export default function WhiteLabelApps({ api }) {
   const [servers, setServers] = useState([]);
   const [activations, setActivations] = useState({ data: [], meta: {} });
   const [payments, setPayments] = useState([]);
+  const [codeOptions, setCodeOptions] = useState(null);
+  const [codeChoice, setCodeChoice] = useState("");
   const [page, setPage] = useState(1);
   const [form, setForm] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -59,6 +67,7 @@ export default function WhiteLabelApps({ api }) {
   const refreshDetails = useCallback(async () => {
     if (!selectedId) {
       setDetails(null);
+      setCodeOptions(null);
       setServers([]);
       setPayments([]);
       setActivations({ data: [], meta: {} });
@@ -74,6 +83,10 @@ export default function WhiteLabelApps({ api }) {
         api(`${ROOT}/${selectedId}/payments`),
       ]);
       setDetails(a);
+      // Backend antigo sem a rota: a seção do código simplesmente não aparece.
+      const options = await api(`${ROOT}/${selectedId}/code-options`).catch(() => null);
+      setCodeOptions(options);
+      setCodeChoice(options?.current || "");
       setServers(s.data || []);
       setActivations(d);
       setPayments(p.data || []);
@@ -127,6 +140,21 @@ export default function WhiteLabelApps({ api }) {
           api(`${ROOT}/${selectedId}/servers/${s.id}`, { method: "DELETE" }),
         "Servidor removido.",
       );
+  };
+  const saveCode = () => {
+    const chosen = codeOptions?.codes?.find((c) => c.id === codeChoice);
+    const message = codeChoice
+      ? `Vincular o aplicativo ao código ${chosen?.code || ""}? As TVs passam a usar os DNS e a troca automática desse código.`
+      : "Remover o código? O aplicativo volta a usar apenas as URLs cadastradas abaixo.";
+    if (!window.confirm(message)) return;
+    void execute(
+      () =>
+        api(`${ROOT}/${selectedId}/code`, {
+          method: "PATCH",
+          body: { partnerCodeId: codeChoice || null },
+        }),
+      codeChoice ? "Código do aplicativo salvo." : "Código removido do aplicativo.",
+    );
   };
   const toggle = (a) => {
     const action = a.status === "active" ? "revoke" : "restore";
@@ -266,13 +294,107 @@ export default function WhiteLabelApps({ api }) {
               </p>
             </div>
           </section>
+          {codeOptions && (
+            <section className="panel">
+              <h3>Código do app</h3>
+              <p>
+                Escolha um dos seus códigos. O aplicativo passa a usar os DNS
+                desse código, com o mesmo monitoramento e a mesma troca
+                automática de DNS das suas TVs. O assinante continua digitando
+                só usuário e senha: ninguém vê nem digita este código.
+              </p>
+              {!codeOptions.enabled && (
+                <p className="wl-message">
+                  A troca automática por código ainda não está ligada neste
+                  servidor. O vínculo fica salvo e passa a valer quando for
+                  ligada.
+                </p>
+              )}
+              <div className="wl-selector">
+                <label htmlFor="wl-code">Código do app</label>
+                <select
+                  id="wl-code"
+                  value={codeChoice}
+                  onChange={(e) => setCodeChoice(e.target.value)}
+                >
+                  <option value="">Sem código (usar as URLs deste aplicativo)</option>
+                  {codeOptions.codes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code}
+                      {c.label && c.label !== c.code ? ` · ${c.label}` : ""} ·{" "}
+                      {c.servers} DNS · {c.healthy} saudável(is)
+                      {c.down ? ` · ${c.down} fora do ar` : ""}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || codeChoice === (codeOptions.current || "")}
+                  onClick={saveCode}
+                >
+                  Salvar código
+                </button>
+              </div>
+              {(() => {
+                const current = codeOptions.codes.find(
+                  (c) => c.id === codeOptions.current,
+                );
+                if (!codeOptions.current)
+                  return (
+                    <p>
+                      Sem código: o aplicativo usa somente as URLs cadastradas
+                      abaixo, sem troca automática de DNS.
+                    </p>
+                  );
+                if (!current)
+                  return (
+                    <p className="alert">
+                      O código vinculado está inativo ou vencido. Enquanto isso
+                      o aplicativo usa as URLs cadastradas abaixo.
+                    </p>
+                  );
+                return (
+                  <div className="wl-grid">
+                    <p>
+                      <b>DNS no pool</b>
+                      <span>
+                        {current.servers} ({current.healthy} saudável(is)
+                        {current.slow ? `, ${current.slow} lento(s)` : ""}
+                        {current.down ? `, ${current.down} fora do ar` : ""})
+                      </span>
+                    </p>
+                    <p>
+                      <b>Melhor DNS agora</b>
+                      <span>
+                        {current.best
+                          ? `${current.best.name} · ${healthText[current.best.state] || current.best.state}${current.best.latencyMs != null ? ` · ${current.best.latencyMs} ms` : ""}`
+                          : "Sem DNS ativo neste código"}
+                      </span>
+                    </p>
+                    <p>
+                      <b>Aplicativos usando</b>
+                      <span>{current.appsUsing}</span>
+                    </p>
+                  </div>
+                );
+              })()}
+              {!codeOptions.codes.length && (
+                <p>
+                  Você ainda não tem códigos ativos. Crie um código com seus DNS
+                  para usar a troca automática.
+                </p>
+              )}
+            </section>
+          )}
           <section className="panel">
             <div className="wl-title">
               <div>
                 <h3>Servidores Xtream</h3>
                 <p>
-                  URLs próprias do seu serviço. O aparelho testa o login IPTV e
-                  escolhe um servidor válido.
+                  {codeOptions?.current
+                    ? "Com um código vinculado, estas URLs ficam como reserva: só são usadas se o código for removido ou ficar inativo."
+                    : "URLs próprias do seu serviço. O aparelho testa o login IPTV e escolhe um servidor válido."}
                 </p>
               </div>
               <button

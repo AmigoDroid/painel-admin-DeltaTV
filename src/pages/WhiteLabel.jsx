@@ -5,6 +5,7 @@ import { fmtMoney } from "../ui.jsx";
 import "./white-label.css";
 import RokuBuildManager from "./RokuBuildManager.jsx";
 const ROOT = "/admin/white-label";
+const healthText = { healthy: "saudável", slow: "lento", down: "fora do ar", unknown: "sem medição" };
 const initial = { partnerId: "", name: "", appKey: "", status: "draft", planType: "limited", activationLimit: "100", monthlyFeeCents: "9900", paidThrough: "", logoUrl: "", downloadUrl: "", notes: "", billingExempt: false, overridePlan: false };
 const initialAuth = { partnerId: "", name: "", planType: "unlimited", activationLimit: "100", billingExempt: true, monthlyFee: "0.00", paidThrough: "", overridePlan: false };
 const statuses = { draft: "Em preparação", active: "Ativo", suspended: "Suspenso", archived: "Arquivado", payment_required: "Pendente de pagamento", owner_inactive: "Titular inativo", pending: "Aguardando autorização", rejected: "Recusado" };
@@ -65,7 +66,7 @@ export default function WhiteLabel() {
       paidThrough: form.paidThrough || null, logoUrl: form.logoUrl || null, downloadUrl: form.downloadUrl || null,
       notes: form.notes || null };
     if (form.id) { delete body.partnerId; delete body.appKey; delete body.id; delete body.partnerName; delete body.partnerKind; delete body.activeActivations; delete body.availableActivations; delete body.effectiveStatus; delete body.createdAt; delete body.updatedAt; delete body.appearanceEnabled;
-      for (const k of ["planOverride", "platform", "firstSeenAt", "lastSeenAt", "firstSeenIp", "authorizedAt"]) delete body[k]; }
+      for (const k of ["planOverride", "platform", "firstSeenAt", "lastSeenAt", "firstSeenIp", "authorizedAt", "partnerCodeId", "partnerCode"]) delete body[k]; }
     const id = form.id;
     const result = await task(() => api(id ? `${ROOT}/${id}` : ROOT, { method: id ? "PATCH" : "POST", body }), "Contrato do aplicativo salvo.");
     if (result) setForm(null);
@@ -139,6 +140,13 @@ export default function WhiteLabel() {
       <button className="btn primary" onClick={() => setPayment({ months: 1, amount: inputAmount(chosen.monthlyFeeCents), reference: "", notes: "" })}>Registrar mensalidade</button>
       <button className="btn sm" onClick={() => setChosen(null)}>Fechar</button></div></div>
       <p><b>Personalização Roku:</b> {chosen.appearanceEnabled ? "Liberada para este cliente" : "Bloqueada pela DeltaTV"} · <b>Situação:</b> {statuses[chosen.effectiveStatus] || chosen.effectiveStatus} · <b>Válido até:</b> {chosen.paidThrough || "Pendente"} · <b>Aparelhos:</b> {chosen.activeActivations}{chosen.planType === "limited" ? ` / ${chosen.activationLimit}` : " (ilimitados)"}</p>
+      {/* Somente leitura: quem escolhe o código é o parceiro dono do app, no painel dele. */}
+      <p><b>Código do app (pool de DNS):</b> {chosen.partnerCode
+        ? <>{chosen.partnerCode.code}{chosen.partnerCode.label ? ` · ${chosen.partnerCode.label}` : ""} · {chosen.partnerCode.servers} DNS
+          {chosen.partnerCode.best ? ` · atual: ${chosen.partnerCode.best.name} (${healthText[chosen.partnerCode.best.state] || chosen.partnerCode.best.state})` : ""}
+          {!chosen.partnerCode.usable && <small> · código inativo/vencido: o app volta para as URLs do cliente</small>}
+          {!chosen.partnerCode.enabled && <small> · troca por código desligada no servidor (WL_CODE_DNS_ENABLED)</small>}</>
+        : "Nenhum — o app usa as URLs do cliente abaixo"} <small className="muted">(definido pelo parceiro)</small></p>
       <div className="adm-wl-cols"><div><header className="page-head"><h3>URLs do cliente</h3><button className="btn sm" onClick={() => setServerForm({ name: "", baseUrl: "", priority: 0, status: "active" })}>+ Servidor</button></header>
         {servers.map(s => <div className="adm-wl-entry" key={s.id}><div><b>{s.name}</b><small>{s.baseUrl} · {s.status}</small></div><div className="adm-wl-actions"><button className="btn sm" onClick={() => setServerForm(s)}>Editar</button>
           <button className="btn sm danger" onClick={() => { if (window.confirm(`Remover URL ${s.name}?`)) void task(() => api(`${ROOT}/${chosen.id}/servers/${s.id}`, { method: "DELETE" }), "URL removida."); }}>Excluir</button></div></div>)}
