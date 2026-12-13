@@ -1,7 +1,8 @@
 import {useCallback,useEffect,useState} from 'react';
 import {api} from '../api.js';
+import TmdbSettings from './TmdbSettings.jsx';
 
-const sections=[['payments','Pagamentos e webhooks'],['trial','Teste grátis'],['web','Player Web'],['costs','Custos e margem']];
+const sections=[['payments','Pagamentos e webhooks'],['trial','Teste grátis'],['web','Player Web'],['tmdb','TMDB'],['costs','Custos e margem']];
 const cash=c=>(Number(c||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const fields=[
  ['vpsMonthlyCents','VPS mensal (R$)',100],['domainAnnualCents','Domínio anual (R$)',100],
@@ -73,6 +74,7 @@ export default function GlobalSettings(){
    </Field>)}</FormGrid><p className="muted">Proxy consome banda da sua VPS; alterações devem ser homologadas antes de afetar clientes ativos.</p>
    <div><button className="btn primary" disabled={busy}>Salvar Player Web</button></div>
   </form>}
+  {tab==='tmdb'&&<TmdbSettings/>}
   {tab==='costs'&&edit?.costs&&<form onSubmit={save} className="card" style={{padding:18,display:'grid',gap:14}}>
    <h2>Custos e sustentabilidade</h2><p className="muted">Projeções, não faturamento real. O tráfego delegado ao Nginx ainda pode ficar fora das medições Node.</p>
    <FormGrid>{fields.map(([key,label,scale])=><Field key={key} label={label}><input type="number" required min="0" step={scale===100?'0.01':'1'} value={edit.costs[key]/scale}
