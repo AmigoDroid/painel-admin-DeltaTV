@@ -1,0 +1,431 @@
+/** Revenda Pro — controle: ficha da conta, balanço financeiro e migração das revendas do painel antigo. */
+import { useEffect, useState } from "react";
+import { api } from "../api.js";
+import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDate, fmtDateTime, useAction, useDebounced, useList, useLoad, useUi } from "../ui.jsx";
+import { FormModal, State, brl } from "./RevendaProShared.jsx";
+
+const ROLE = { master: "Master", reseller: "Revenda" };
+const KIND = { topup: "Compra", panel_renewal: "Renovação de painel", transfer_in: "Recebidos", transfer_out: "Repassados", adjust: "Ajuste do admin" };
+const METHOD = { pix_key: "Chave Pix", mercadopago: "Mercado Pago", infinitepay: "InfinitePay", platform: "Pix da plataforma" };
+
+const Stat = ({ label, value, hint }) => (
+  <div className="card" style={{ padding: 14, minWidth: 170, flex: "1 1 170px" }}>
+    <div className="muted">{label}</div><strong style={{ fontSize: 22 }}>{value}</strong>{hint && <div className="muted">{hint}</div>}
+  </div>
+);
+const Stats = ({ children }) => <div style={{ display: "flex", flexWrap: "wrap", gap: 12, margin: "12px 0" }}>{children}</div>;
+
+/* ---------------------------------------------------------------- ficha da conta */
+
+export function AccountPanel({ base, id, can, isSuper, onBack }) {
+  const loaded = useLoad(() => api(`${base}/accounts/${id}`), [base, id]);
+  const run = useAction();
+  const { confirm } = useUi();
+  const [modal, setModal] = useState(null);
+  const [view, setView] = useState("clients");
+  if (loaded.error) return <><button type="button" className="btn" onClick={onBack}>← Voltar</button><LoadError error={loaded.error} onRetry={loaded.reload} /></>;
+  if (!loaded.data) return <p className="muted">Carregando…</p>;
+  const { account: a, finance, children, providers, codes, devices, ledger } = loaded.data;
+  const done = () => { setModal(null); loaded.reload(); };
+  const post = (path, body, success) => run(() => api(`${base}/accounts/${id}/${path}`, { method: "POST", body }), success);
+  const ask = async (opts, action) => {
+    const answer = await confirm(opts);
+    if (answer && (await action(answer))) loaded.reload();
+  };
+  const toggleRole = () => {
+    const role = a.role === "master" ? "reseller" : "master";
+    ask({ title: role === "master" ? "Tornar Master" : "Rebaixar para revenda",
+      message: role === "master" ? `${a.name} passa a comprar créditos e criar as próprias revendas.` : `${a.name} deixa de criar revendas e de comprar créditos.`,
+      confirmLabel: "Confirmar" }, () => post("role", { role }, "Tipo da conta alterado."));
+  };
+  const deviceAction = (device, action) => ask({
+    title: { block: "Bloquear aparelho", unblock: "Desbloquear aparelho", revoke: "Remover aparelho" }[action], message: device.mac,
+    reason: action === "unblock" ? undefined : "required", danger: action !== "unblock", confirmLabel: "Confirmar",
+  }, (answer) => post(`devices/${device.id}`, { action, reason: answer.reason }, "Aparelho atualizado."));
+
+  return (
+    <>
+      <div><button type="button" className="btn" onClick={onBack}>← Todas as contas</button></div>
+      <div className="card" style={{ padding: 16, marginTop: 12 }}>
+        <h3>{a.name} <State account={a} /></h3>
+        <p className="muted">
+          {ROLE[a.role]} · {a.email}{a.phone && ` · ${a.phone}`}{a.parent && ` · abaixo de ${a.parent.name}`} · vence em {fmtDateTime(a.endsAt)}
+        </p>
+        <div className="actions" style={{ flexWrap: "wrap", justifyContent: "flex-start" }}>
+          {can.manage && <>
+            <button type="button" className="btn" onClick={() => setModal("edit")}>Editar cadastro</button>
+            <button type="button" className="btn" onClick={toggleRole}>{a.role === "master" ? "Rebaixar para revenda" : "Tornar Master"}</button>
+            <button type="button" className="btn" onClick={() => setModal("move")}>Mover na rede</button>
+            <button type="button" className="btn" onClick={() => setModal("migrate")}>Migrar clientes</button>
+            <button type="button" className={`btn ${a.status === "active" ? "danger" : "primary"}`} onClick={() => setModal("status")}>{a.status === "active" ? "Bloquear" : "Reativar"}</button>
+          </>}
+          {can.money && <>
+            <button type="button" className="btn" onClick={() => setModal("credits")}>Créditos</button>
+            <button type="button" className="btn" onClick={() => setModal("months")}>Liberar meses</button>
+            <button type="button" className="btn" onClick={() => setModal("expiry")}>Alterar vencimento</button>
+          </>}
+          {can.sensitive && <>
+            <button type="button" className="btn" onClick={() => setModal("password")}>Nova senha</button>
+            <button type="button" className="btn danger" onClick={() => setModal("delete")}>Excluir</button>
+          </>}
+        </div>
+      </div>
+      <Stats>
+        <Stat label="Créditos" value={a.credits} />
+        <Stat label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
+        <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
+        <Stat label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
+      </Stats>
+      <div className="tabs">
+        {[["clients", "Clientes"], ["devices", `Aparelhos (${devices.length})`], ["network", `Revendas abaixo (${children.length})`], ["dns", "DNS e códigos"], ["ledger", "Créditos"]].map(([key, label]) => (
+          <button type="button" key={key} className={`tab ${view === key ? "active" : ""}`} onClick={() => setView(key)}>{label}</button>
+        ))}
+      </div>
+      {view === "clients" && <Clients base={base} id={id} canManage={can.manage} onChanged={loaded.reload} />}
+      {view === "devices" && <Simple head={["MAC", "Cliente", "DNS", "Último sinal", "Situação", "Ações"]} empty="Nenhum aparelho." rows={devices.map((d) => [
+        d.mac, d.client || "—", d.provider || "—", fmtDateTime(d.lastSeenAt), <Badge key="s" status={d.status} />,
+        can.manage && <span key="a" style={{ display: "inline-flex", gap: 6 }}>
+          <button type="button" className="btn" onClick={() => deviceAction(d, d.status === "blocked" ? "unblock" : "block")}>{d.status === "blocked" ? "Desbloquear" : "Bloquear"}</button>
+          <button type="button" className="btn danger" onClick={() => deviceAction(d, "revoke")}>Remover</button>
+        </span>,
+      ])} />}
+      {view === "network" && <Simple head={["Conta", "Tipo", "Vence em", "Situação"]} empty="Nenhuma revenda abaixo desta conta." rows={children.map((c) => [
+        <span key="n">{c.name}<div className="muted">{c.email}</div></span>, ROLE[c.role], fmtDate(c.endsAt), <Badge key="s" status={c.status} />,
+      ])} />}
+      {view === "dns" && <>
+        <Simple head={["DNS", "Endereço", "Situação"]} empty="Nenhum DNS." rows={providers.map((p) => [p.name, p.baseUrl, <Badge key="s" status={p.status} />])} />
+        <Simple head={["Código", "Nome", "DNS", "Situação"]} empty="Nenhum código." rows={codes.map((c) => [c.code, c.label || "—", providers.find((p) => p.id === c.providerId)?.name || "—", <Badge key="s" status={c.status} />])} />
+      </>}
+      {view === "ledger" && <Simple head={["Quando", "Movimento", "Créditos", "Saldo", "Por"]} empty="Sem movimentações." rows={ledger.map((l) => [
+        fmtDateTime(l.at), <span key="k">{KIND[l.kind] || l.kind}{l.note && <div className="muted">{l.note}</div>}</span>, l.delta > 0 ? `+${l.delta}` : l.delta, l.balanceAfter, l.actor || "—",
+      ])} />}
+
+      {modal === "edit" && <Edit account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "password" && <Password account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "move" && <Move account={a} base={base} isSuper={isSuper} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "migrate" && <Migrate account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "status" && <Status account={a} base={base} below={children.length} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "credits" && <Credits account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "months" && <Months account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "expiry" && <Expiry account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "delete" && <Delete account={a} base={base} onClose={() => setModal(null)} onDone={() => { setModal(null); onBack(); }} />}
+    </>
+  );
+}
+
+function Simple({ head, rows, empty }) {
+  if (!rows.length) return <p className="muted">{empty}</p>;
+  return (
+    <Table>
+      <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{rows.map((cells, i) => <tr key={i}>{cells.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
+    </Table>
+  );
+}
+
+function Clients({ base, id, canManage, onChanged }) {
+  const list = useList(`${base}/accounts/${id}/clients`);
+  const run = useAction();
+  const { confirm } = useUi();
+  const [q, setQ] = useState("");
+  const dq = useDebounced(q);
+  useEffect(() => { list.filter({ q: dq || undefined }); }, [dq]); // eslint-disable-line react-hooks/exhaustive-deps
+  const remove = async (c) => {
+    if (!(await confirm({ title: "Excluir ficha do cliente", message: `${c.name} (${c.mac}). O aparelho continua ativo.`, danger: true, confirmLabel: "Excluir" }))) return;
+    if (await run(() => api(`${base}/accounts/${id}/clients/${c.clientId}`, { method: "DELETE" }), "Ficha excluída.")) { list.reload(); onChanged(); }
+  };
+  return (
+    <>
+      <div className="toolbar"><input placeholder="Buscar cliente por nome ou MAC" aria-label="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <Table>
+        <thead><tr><th>Cliente</th><th>MAC</th><th>Valor</th><th>Vencimento</th><th>Ações</th></tr></thead>
+        <tbody>
+          {list.data.map((c) => (
+            <tr key={c.mac}>
+              <td>{c.name || <span className="muted">sem ficha</span>}{c.phone && <div className="muted">{c.phone}</div>}</td>
+              <td>{c.mac}</td>
+              <td>{c.priceCents != null ? brl(c.priceCents) : "—"}</td>
+              <td>{c.dueDate ? fmtDate(`${c.dueDate}T12:00:00Z`) : "—"}</td>
+              <td>{canManage && c.clientId && <button type="button" className="btn danger" onClick={() => remove(c)}>Excluir ficha</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      <Empty loading={list.loading} error={list.error} count={list.data.length} />
+      <Pager meta={list.meta} onPage={list.setPage} />
+    </>
+  );
+}
+
+const send = (base, account, path, body, method = "POST") => api(`${base}/accounts/${account.id}${path ? `/${path}` : ""}`, { method, body });
+
+function Edit({ base, account, ...modal }) {
+  const [form, setForm] = useState({ name: account.name, email: account.email || "", phone: account.phone || "" });
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  return (
+    <FormModal title={`Editar · ${account.name}`} submitLabel="Salvar" success="Cadastro salvo." {...modal}
+      valid={form.name.trim().length >= 2 && form.email.includes("@")}
+      onSubmit={() => send(base, account, "", { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() }, "PATCH")}>
+      <Field label="Nome"><input value={form.name} onChange={set("name")} maxLength={160} /></Field>
+      <Field label="E-mail de acesso"><input type="email" value={form.email} onChange={set("email")} /></Field>
+      <Field label="WhatsApp"><input value={form.phone} onChange={set("phone")} maxLength={40} /></Field>
+    </FormModal>
+  );
+}
+
+function Password({ base, account, ...modal }) {
+  const [password, setPassword] = useState("");
+  return (
+    <FormModal title={`Nova senha · ${account.name}`} submitLabel="Trocar senha" success="Senha alterada." {...modal} valid={password.length >= 12}
+      onSubmit={() => send(base, account, "password", { password })}>
+      <p className="muted">A conta é desconectada de todos os aparelhos onde o painel estiver aberto.</p>
+      <Field label="Nova senha (mínimo 12 caracteres)"><PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></Field>
+    </FormModal>
+  );
+}
+
+/** Destinos possíveis (contas ativas da mesma rede). */
+const useTargets = (base, account) => useLoad(() => api(`${base}/accounts/${account.id}/targets`), [account.id]).data?.data ?? [];
+
+function Move({ base, account, isSuper, ...modal }) {
+  const targets = useTargets(base, account).filter((t) => t.role === "master" && !t.below);
+  const networks = useLoad(() => (isSuper ? api("/admin/revenda-pro/networks") : Promise.resolve({ data: [] })), [isSuper]).data?.data ?? [];
+  const current = account.networkId || "00000000-0000-0000-0000-000000000000";
+  const [parentId, setParentId] = useState(account.parent?.id || "");
+  const [networkId, setNetworkId] = useState(current);
+  const otherNetwork = networkId !== current;
+  return (
+    <FormModal title={`Mover · ${account.name}`} submitLabel="Mover" success="Conta movida." {...modal}
+      valid={otherNetwork || parentId !== (account.parent?.id || "")}
+      onSubmit={() => send(base, account, "move", otherNetwork ? { parentId: null, networkId } : { parentId: parentId || null })}>
+      <p className="muted">A rede abaixo desta conta vai junto. No topo, a conta vira Master.</p>
+      {isSuper && (
+        <Field label="Rede" hint="Trocar de rede muda quem recebe os pagamentos; pedidos em aberto são cancelados.">
+          <select value={networkId} onChange={(e) => setNetworkId(e.target.value)}>
+            {networks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+          </select>
+        </Field>
+      )}
+      {!otherNetwork && (
+        <Field label="Fica abaixo de">
+          <select value={parentId} onChange={(e) => setParentId(e.target.value)}>
+            <option value="">Ninguém (topo da rede)</option>
+            {targets.map((t) => <option key={t.id} value={t.id}>{t.name} — {t.email}</option>)}
+          </select>
+        </Field>
+      )}
+    </FormModal>
+  );
+}
+
+function Migrate({ base, account, ...modal }) {
+  const targets = useTargets(base, account);
+  const [targetId, setTargetId] = useState("");
+  const [mode, setMode] = useState("all");
+  const [text, setText] = useState("");
+  const macs = text.split(/[\s,;]+/).filter(Boolean).map((m) => m.toUpperCase().replace(/-/g, ":"));
+  const badMac = macs.find((m) => !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(m));
+  return (
+    <FormModal title={`Migrar clientes · ${account.name}`} submitLabel="Migrar" success="Clientes migrados." {...modal}
+      valid={Boolean(targetId) && (mode === "all" || (macs.length > 0 && !badMac))}
+      onSubmit={() => send(base, account, "migrate-clients", { targetId, ...(mode === "all" ? {} : { macs }) })}>
+      <p className="muted">
+        Clientes e aparelhos passam para outra conta da rede. A TV não muda: segue no mesmo DNS e usuário.
+        Quem já existe no destino é mantido onde está.
+      </p>
+      <Field label="Para qual conta">
+        <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+          <option value="">Escolha…</option>
+          {targets.map((t) => <option key={t.id} value={t.id}>{t.name} — {t.email}</option>)}
+        </select>
+      </Field>
+      <Field label="Quais">
+        <select value={mode} onChange={(e) => setMode(e.target.value)}>
+          <option value="all">Todos ({account.clients} fichas, {account.devices} aparelhos)</option>
+          <option value="some">Somente alguns MACs</option>
+        </select>
+      </Field>
+      {mode === "some" && <Field label="MACs (um por linha)" hint={badMac ? `MAC inválido: ${badMac}` : undefined}><textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} /></Field>}
+    </FormModal>
+  );
+}
+
+function Status({ base, account, below, ...modal }) {
+  const block = account.status === "active";
+  const [reason, setReason] = useState("");
+  const [includeNetwork, setIncludeNetwork] = useState(false);
+  return (
+    <FormModal title={`${block ? "Bloquear" : "Reativar"} · ${account.name}`} submitLabel={block ? "Bloquear" : "Reativar"} danger={block}
+      success={block ? "Conta bloqueada." : "Conta reativada."} {...modal} valid={!block || reason.trim().length >= 3}
+      onSubmit={() => send(base, account, "status", { action: block ? "block" : "reactivate", includeNetwork, ...(reason.trim() ? { reason: reason.trim() } : {}) })}>
+      <p className="muted">{block ? "A conta e os clientes dela ficam sem acesso na hora." : "A conta e os clientes dela voltam a ter acesso."}</p>
+      {below > 0 && (
+        <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
+          <input type="checkbox" checked={includeNetwork} onChange={(e) => setIncludeNetwork(e.target.checked)} style={{ width: "auto" }} />
+          Incluir toda a rede abaixo desta conta
+        </label>
+      )}
+      <Field label={block ? "Motivo" : "Motivo (opcional)"}><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
+    </FormModal>
+  );
+}
+
+function Credits({ base, account, ...modal }) {
+  const [delta, setDelta] = useState("");
+  const [note, setNote] = useState("");
+  const amount = Number(delta);
+  return (
+    <FormModal title={`Créditos · ${account.name}`} submitLabel="Aplicar" success="Saldo ajustado." {...modal}
+      valid={Number.isInteger(amount) && amount !== 0 && note.trim().length >= 3}
+      onSubmit={() => send(base, account, "credits", { delta: amount, note: note.trim() })}>
+      <p className="muted">Saldo atual: <strong>{account.credits}</strong>. 1 crédito = 1 revenda por 1 mês.</p>
+      <Field label="Créditos" hint="Positivo adiciona; negativo remove."><input type="number" value={delta} onChange={(e) => setDelta(e.target.value)} /></Field>
+      <Field label="Motivo"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} /></Field>
+    </FormModal>
+  );
+}
+
+function Months({ base, account, ...modal }) {
+  const [value, setValue] = useState("1");
+  const months = Number(value);
+  return (
+    <FormModal title={`Liberar meses · ${account.name}`} submitLabel="Liberar" success="Prazo liberado." {...modal}
+      valid={Number.isInteger(months) && months >= 1 && months <= 36} onSubmit={() => send(base, account, "grant-months", { months })}>
+      <p className="muted">Renova o painel sem gastar crédito (cortesia ou pagamento por fora).</p>
+      <Field label="Meses"><input type="number" min="1" max="36" value={value} onChange={(e) => setValue(e.target.value)} /></Field>
+    </FormModal>
+  );
+}
+
+function Expiry({ base, account, ...modal }) {
+  const [date, setDate] = useState(new Date(account.endsAt).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }));
+  return (
+    <FormModal title={`Vencimento · ${account.name}`} submitLabel="Salvar" success="Vencimento alterado." {...modal} valid={Boolean(date)}
+      onSubmit={() => send(base, account, "expiry", { endsAt: new Date(`${date}T23:59:59-03:00`).toISOString() })}>
+      <p className="muted">Pode aumentar ou reduzir o prazo. Uma data passada vence o painel.</p>
+      <Field label="Novo vencimento"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+    </FormModal>
+  );
+}
+
+function Delete({ base, account, ...modal }) {
+  const [confirmation, setConfirmation] = useState("");
+  const [reason, setReason] = useState("");
+  return (
+    <FormModal title={`Excluir · ${account.name}`} submitLabel="Excluir" danger success="Conta movida para a Lixeira." {...modal}
+      valid={confirmation === account.name && reason.trim().length >= 8}
+      onSubmit={() => send(base, account, "delete", { confirmation, reason: reason.trim() })}>
+      <p>A conta, os {account.clients} cliente(s) e os {account.devices} aparelho(s) dela vão para a Lixeira. Para manter os clientes, migre antes.</p>
+      <Field label={`Digite o nome da conta: ${account.name}`}><input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} /></Field>
+      <Field label="Motivo (mínimo 8 caracteres)"><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
+    </FormModal>
+  );
+}
+
+/* ---------------------------------------------------------------- balanço financeiro */
+
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+
+function downloadCsv(name, rows) {
+  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`; // sem fórmulas ao abrir no Excel
+  const url = URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function Finance({ base, isSuper }) {
+  const [from, setFrom] = useState(`${today().slice(0, 8)}01`);
+  const [to, setTo] = useState(today());
+  const [network, setNetwork] = useState("");
+  const networks = useLoad(() => (isSuper ? api("/admin/revenda-pro/networks") : Promise.resolve({ data: [] })), [isSuper]).data?.data ?? [];
+  const loaded = useLoad(() => api(`${base}/finance?from=${from}&to=${to}${network ? `&network=${network}` : ""}`), [base, from, to, network]);
+  const d = loaded.data;
+  const exportCsv = () => downloadCsv(`revenda-pro-${d.from}-a-${d.to}.csv`, [
+    ["Data", "Conta", "Créditos", "Valor (R$)", "Forma"],
+    ...d.statement.map((r) => [fmtDateTime(r.at), r.account, r.credits, (r.amountCents / 100).toFixed(2).replace(".", ","), METHOD[r.method] || r.method]),
+  ]);
+  return (
+    <>
+      <div className="toolbar">
+        {isSuper && (
+          <select aria-label="Rede" value={network} onChange={(e) => setNetwork(e.target.value)}>
+            {networks.map((n, i) => <option key={n.id} value={i === 0 ? "" : n.id}>Rede {n.name}</option>)}
+          </select>
+        )}
+        <label>De <input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+        <label>Até <input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+        {d && <button type="button" className="btn" onClick={exportCsv} disabled={!d.statement.length}>Exportar CSV</button>}
+      </div>
+      {loaded.error && <LoadError error={loaded.error} onRetry={loaded.reload} />}
+      {!d ? <p className="muted">Carregando…</p> : (
+        <>
+          <Stats>
+            <Stat label="Recebido no período" value={brl(d.sales.amountCents)} hint={`${d.sales.count} venda(s), ${d.sales.credits} crédito(s)`} />
+            <Stat label="Aguardando pagamento" value={brl(d.open.amountCents)} hint={`${d.open.count} pedido(s), ${d.open.claimed} para conferir`} />
+            <Stat label="Créditos gastos em painéis" value={d.credits.used} />
+            <Stat label="Créditos dados pelo admin" value={d.credits.added} hint={d.credits.removed ? `${d.credits.removed} retirado(s)` : "Sem venda registrada"} />
+          </Stats>
+          <Stats>
+            <Stat label="Contas" value={d.network.accounts} hint={`${d.network.masters} Master`} />
+            <Stat label="Ativas / teste" value={`${d.network.active} / ${d.network.trial}`} hint={`${d.network.expired} vencida(s), ${d.network.blocked} bloqueada(s)`} />
+            <Stat label="Clientes / aparelhos" value={`${d.network.clients} / ${d.network.devices}`} />
+            <Stat label="Mensalidade dos clientes" value={brl(d.network.clientsMonthlyCents)} hint="Previsão das revendas, não é seu caixa" />
+            <Stat label="Créditos em carteiras" value={d.network.creditsInWallets} />
+          </Stats>
+          <h3>Vendas no período</h3>
+          <Simple head={["Quando", "Conta", "Créditos", "Valor", "Forma"]} empty="Nenhuma venda no período." rows={d.statement.map((r) => [fmtDateTime(r.at), r.account, r.credits, brl(r.amountCents), METHOD[r.method] || r.method])} />
+          <h3>Últimos 12 meses</h3>
+          <Simple head={["Mês", "Créditos", "Recebido"]} empty="Sem vendas ainda." rows={d.months.map((m) => [m.month.split("-").reverse().join("/"), m.credits, brl(m.amountCents)])} />
+        </>
+      )}
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- revendas do painel antigo */
+
+export function Legacy({ base }) {
+  const loaded = useLoad(() => api(`${base}/legacy`), [base]);
+  const [picked, setPicked] = useState([]);
+  const [modal, setModal] = useState(false);
+  const rows = loaded.data?.data ?? [];
+  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  if (loaded.error) return <LoadError error={loaded.error} onRetry={loaded.reload} />;
+  return (
+    <>
+      <p className="muted">
+        Revendas do painel antigo. Ao migrar, cada uma entra no novo painel com o <strong>mesmo e-mail e senha</strong>, levando
+        a rede abaixo dela, os clientes, os aparelhos e os códigos. Ela deixa de usar o painel antigo.
+      </p>
+      <div className="toolbar">
+        <button type="button" className="btn" onClick={() => setPicked(picked.length === rows.length ? [] : rows.map((r) => r.id))} disabled={!rows.length}>
+          {picked.length === rows.length && rows.length ? "Desmarcar todas" : "Marcar todas"}
+        </button>
+        <button type="button" className="btn primary" disabled={!picked.length} onClick={() => setModal(true)}>Migrar {picked.length || ""} selecionada(s)</button>
+      </div>
+      {!loaded.data ? <p className="muted">Carregando…</p> : (
+        <Simple head={["", "Revenda", "Acima dela", "Vence em", "Clientes", "Aparelhos", "Licenças em estoque"]} empty="Nenhuma revenda antiga para migrar."
+          rows={rows.map((r) => [
+            <input key="c" type="checkbox" aria-label={`Selecionar ${r.name}`} checked={picked.includes(r.id)} onChange={() => toggle(r.id)} style={{ width: "auto" }} />,
+            <span key="n">{r.name}<div className="muted">{r.email}</div></span>, r.parentName || "—", fmtDate(r.endsAt), r.clients, r.devices, r.stock,
+          ])} />
+      )}
+      {modal && <Import base={base} ids={picked} stock={rows.filter((r) => picked.includes(r.id)).reduce((s, r) => s + r.stock, 0)}
+        onClose={() => setModal(false)} onDone={() => { setModal(false); setPicked([]); loaded.reload(); }} />}
+    </>
+  );
+}
+
+function Import({ base, ids, stock, onClose, onDone }) {
+  const [value, setValue] = useState("0");
+  const months = Number(value);
+  return (
+    <FormModal title={`Migrar ${ids.length} revenda(s)`} submitLabel="Migrar" success="Revendas migradas." onClose={onClose} onDone={onDone}
+      valid={Number.isInteger(months) && months >= 0 && months <= 36}
+      onSubmit={() => api(`${base}/legacy/import`, { method: "POST", body: { ids, months } })}>
+      <p className="muted">Não há como desfazer por esta tela.{stock > 0 && <strong> Há {stock} licença(s) em estoque que o Revenda Pro não usa.</strong>}</p>
+      <Field label="Meses a liberar" hint="0 mantém o vencimento atual de cada uma."><input type="number" min="0" max="36" value={value} onChange={(e) => setValue(e.target.value)} /></Field>
+    </FormModal>
+  );
+}

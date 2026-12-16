@@ -1,15 +1,12 @@
 /**
  * Revenda Pro: tudo do serviço fica nesta única tela (contas, primeiros Masters e regras).
- * Para levar a outro painel de admin, basta este arquivo + uma entrada de menu (usa só ../ui.jsx e ../api.js).
+ * Para levar a outro painel de admin, bastam os três arquivos RevendaPro*.jsx + uma entrada de menu.
  */
 import { useEffect, useState } from "react";
 import { api, getAuth } from "../api.js";
-import { Badge, Empty, Field, LoadError, Modal, Pager, PasswordInput, RowMenu, Table, fmtDateTime, toCents, useAction, useDebounced, useList, useLoad, useUi } from "../ui.jsx";
-
-const STATE = { trial: ["Teste grátis", "info"], active: ["Ativa", "ok"], grace: ["Vencida (na carência)", "warn"], disabled: ["Desativada", "bad"] };
-const State = ({ account }) => account.status !== "active"
-  ? <Badge status={account.status} />
-  : <Badge status={account.state} label={STATE[account.state]?.[0]} />;
+import { AccountPanel, Finance, Legacy } from "./RevendaProControl.jsx";
+import { FormModal, State, brl } from "./RevendaProShared.jsx";
+import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDateTime, toCents, useAction, useDebounced, useList, useLoad, useUi } from "../ui.jsx";
 
 export default function RevendaPro() {
   const user = getAuth()?.user;
@@ -17,53 +14,233 @@ export default function RevendaPro() {
   const canCreate = isSuper || Boolean(user?.delegatedPermissions?.includes("network:resellers:write"));
   const base = isSuper ? "/admin/revenda-pro" : "/admin/workspace/revenda-pro";
   const [tab, setTab] = useState("accounts");
+  const [open, setOpen] = useState(null);
+  const has = (permission) => isSuper || Boolean(user?.delegatedPermissions?.includes(permission));
+  // Recebimento e confirmação de dinheiro: só o titular da rede (o servidor confere de novo).
+  const owner = !getAuth()?.impersonation;
+  const tabs = [
+    ["accounts", "Contas", true],
+    ["network", "Convite e recebimento", has("network:resellers:read")],
+    ["orders", "Pagamentos", has("network:billing:read")],
+    ["finance", "Balanço", has("network:billing:read")],
+    ["legacy", "Revendas antigas", owner && has("network:resellers:write")],
+    ["settings", "Configurações", isSuper],
+  ].filter(([, , visible]) => visible);
+  const can = {
+    manage: has("network:resellers:write"),
+    money: owner && has("network:billing:write"),
+    sensitive: owner && has("network:resellers:write"),
+  };
   return (
     <>
       <div className="page-head"><h2>Revenda Pro</h2></div>
-      {isSuper && (
-        <div className="tabs">
-          {[["accounts", "Contas"], ["settings", "Configurações"]].map(([key, label]) => (
-            <button type="button" key={key} className={`tab ${tab === key ? "active" : ""}`} onClick={() => setTab(key)}>{label}</button>
-          ))}
-        </div>
-      )}
-      {tab === "accounts"
-        ? <Accounts base={base} isSuper={isSuper} canCreate={canCreate} />
-        : <Settings />}
+      <div className="tabs">
+        {tabs.map(([key, label]) => (
+          <button type="button" key={key} className={`tab ${tab === key ? "active" : ""}`} onClick={() => { setTab(key); setOpen(null); }}>{label}</button>
+        ))}
+      </div>
+      {tab === "accounts" && (open
+        ? <AccountPanel base={base} id={open} isSuper={isSuper} can={can} onBack={() => setOpen(null)} />
+        : <Accounts base={base} isSuper={isSuper} canCreate={canCreate} onOpen={setOpen} />)}
+      {tab === "finance" && <Finance base={base} isSuper={isSuper} />}
+      {tab === "legacy" && <Legacy base={base} />}
+      {tab === "network" && <Network base={base} isSuper={isSuper} canInvite={has("network:resellers:write")} canPay={owner && has("network:gateways:write")} />}
+      {tab === "orders" && <Orders base={base} canDecide={owner && has("network:billing:write")} />}
+      {tab === "settings" && <Settings />}
     </>
   );
 }
 
-function Accounts({ base, isSuper, canCreate }) {
+function Network({ base, isSuper, canInvite, canPay }) {
+  const loaded = useLoad(() => api(`${base}/network`), [base]);
+  if (loaded.error) return <LoadError error={loaded.error} onRetry={loaded.reload} />;
+  if (!loaded.data) return <p className="muted">Carregando…</p>;
+  return (
+    <>
+      <InviteCard base={base} network={loaded.data} canInvite={canInvite} reload={loaded.reload} />
+      <PaymentForm key={loaded.data.payment.method || "none"} base={base} isSuper={isSuper} network={loaded.data} canPay={canPay} reload={loaded.reload} />
+    </>
+  );
+}
+
+function InviteCard({ base, network, canInvite, reload }) {
   const run = useAction();
   const { confirm } = useUi();
+  const [busy, setBusy] = useState(false);
+  const change = async (method, success, warning) => {
+    if (warning && !(await confirm({ title: warning[0], message: warning[1], danger: true, confirmLabel: warning[0] }))) return;
+    setBusy(true);
+    if (await run(() => api(`${base}/network/invite`, { method }), success)) reload();
+    setBusy(false);
+  };
+  const copy = () => run(() => navigator.clipboard.writeText(network.inviteUrl), "Link copiado.");
+  return (
+    <div className="card" style={{ padding: 16, maxWidth: 560, marginBottom: 16 }}>
+      <h3>Link de convite para Masters</h3>
+      <p className="muted">
+        Quem se cadastrar por este link vira <strong>Master da sua rede</strong>, em teste grátis de {network.trialDays} dia(s)
+        com até {network.trialLimit} ativações (aparelhos e clientes).
+      </p>
+      {network.inviteUrl && <Field label="Link"><input readOnly value={network.inviteUrl} onFocus={(e) => e.target.select()} /></Field>}
+      {canInvite && (
+        <div className="actions">
+          {network.inviteUrl ? (
+            <>
+              <button type="button" className="btn primary" onClick={copy}>Copiar link</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => change("POST", "Novo link criado.", ["Gerar novo link", "O link atual deixa de funcionar."])}>Gerar novo link</button>
+              <button type="button" className="btn danger" disabled={busy} onClick={() => change("DELETE", "Link desativado.", ["Desativar link", "Ninguém mais consegue se cadastrar por ele."])}>Desativar</button>
+            </>
+          ) : <button type="button" className="btn primary" disabled={busy} onClick={() => change("POST", "Link criado.")}>Criar link de convite</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const KEY_LABEL = { cpf_cnpj: "CPF ou CNPJ", email: "E-mail", phone: "Celular", random: "Chave aleatória" };
+
+function PaymentForm({ base, isSuper, network, canPay, reload }) {
+  const run = useAction();
+  const [busy, setBusy] = useState(false);
+  const p = network.payment;
+  const [form, setForm] = useState({
+    method: p.method || "pix_key", pixKeyType: p.pixKeyType, pixKey: p.pixKey, pixName: p.pixName, pixCity: p.pixCity,
+    accessToken: "", handle: p.infinitePayHandle, apiKey: "", contact: p.contact,
+  });
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const save = async (event) => {
+    event.preventDefault();
+    const { method, contact } = form;
+    const body = { method, contact: contact.trim() };
+    if (method === "pix_key") Object.assign(body, { pixKeyType: form.pixKeyType, pixKey: form.pixKey.trim(), pixName: form.pixName.trim(), pixCity: form.pixCity.trim() });
+    if (method === "mercadopago" && form.accessToken.trim()) body.accessToken = form.accessToken.trim();
+    if (method === "infinitepay") {
+      body.handle = form.handle.trim();
+      if (form.apiKey.trim()) body.apiKey = form.apiKey.trim();
+    }
+    setBusy(true);
+    if (await run(() => api(`${base}/network/payment`, { method: "PUT", body }), "Recebimento salvo.")) reload();
+    setBusy(false);
+  };
+  return (
+    <form className="card" onSubmit={save} style={{ padding: 16, maxWidth: 560 }}>
+      <h3>Forma de recebimento</h3>
+      <p className="muted">Os Masters e revendas da sua rede pagam os créditos para você por aqui.</p>
+      {!p.ready && <p className="muted"><strong>Ainda não configurada:</strong> ninguém da rede consegue comprar créditos.</p>}
+      <fieldset disabled={!canPay} style={{ border: 0, padding: 0, margin: 0 }}>
+        <Field label="Como receber">
+          <select value={form.method} onChange={set("method")}>
+            {isSuper && <option value="platform">Pix da plataforma DeltaTV</option>}
+            <option value="pix_key">Minha chave Pix (eu confirmo o pagamento)</option>
+            <option value="mercadopago">Mercado Pago (confirma sozinho)</option>
+            <option value="infinitepay">InfinitePay (Pix ou cartão, confirma sozinho)</option>
+          </select>
+        </Field>
+        {form.method === "platform" && !network.platformAvailable && <p className="muted">O Pix da plataforma não está ativo no servidor.</p>}
+        {form.method === "pix_key" && (
+          <>
+            <Field label="Tipo de chave">
+              <select value={form.pixKeyType} onChange={set("pixKeyType")}>
+                {Object.entries(KEY_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </Field>
+            <Field label="Chave Pix"><input value={form.pixKey} onChange={set("pixKey")} maxLength={120} minLength={5} required /></Field>
+            <Field label="Nome do recebedor"><input value={form.pixName} onChange={set("pixName")} maxLength={60} minLength={2} required /></Field>
+            <Field label="Cidade"><input value={form.pixCity} onChange={set("pixCity")} maxLength={40} minLength={2} required /></Field>
+          </>
+        )}
+        {form.method === "mercadopago" && (
+          <Field label="Access Token de produção" hint={p.mercadoPagoConfigured ? "Já salvo. Preencha só para trocar." : "Mercado Pago › Seu negócio › Configurações › Credenciais."}>
+            <input type="password" autoComplete="off" value={form.accessToken} onChange={set("accessToken")} required={!p.mercadoPagoConfigured} maxLength={600} />
+          </Field>
+        )}
+        {form.method === "infinitepay" && (
+          <>
+            <Field label="InfiniteTag (handle)" hint="O nome de usuário da conta InfinitePay, sem o $. O Checkout Integrado precisa estar ativado nela."><input value={form.handle} onChange={set("handle")} maxLength={41} required /></Field>
+            <Field label="API Key (opcional)" hint={p.infinitePayKeyConfigured ? "Já salva. Preencha só para trocar." : "Só se a sua conta InfinitePay fornecer uma."}>
+              <input type="password" autoComplete="off" value={form.apiKey} onChange={set("apiKey")} maxLength={600} />
+            </Field>
+          </>
+        )}
+        <Field label="Contato do suporte da sua rede (opcional)" hint="Aparece no painel dos seus Masters e revendas."><input value={form.contact} onChange={set("contact")} maxLength={200} /></Field>
+      </fieldset>
+      {canPay
+        ? <div className="actions"><button className="btn primary" disabled={busy}>{busy ? "Salvando…" : "Salvar recebimento"}</button></div>
+        : <p className="muted">Seu acesso não permite alterar o recebimento.</p>}
+    </form>
+  );
+}
+
+const ORDER = { pending: ["pending", "Aguardando"], claimed: ["review", "Disse que pagou"], paid: ["paid", "Pago"], rejected: ["failed", "Recusado"], cancelled: ["cancelled", "Cancelado"], expired: ["expired", "Expirado"] };
+
+function Orders({ base, canDecide }) {
+  const run = useAction();
+  const { confirm } = useUi();
+  const list = useList(`${base}/orders`);
+  const decide = async (order, approve) => {
+    const answer = await confirm({
+      title: approve ? "Confirmar pagamento" : "Recusar pedido",
+      message: approve
+        ? `Confira na sua conta se entraram ${brl(order.amountCents)} de ${order.partnerName}. Os ${order.credits} crédito(s) são liberados na hora.`
+        : `O pedido de ${order.partnerName} não libera créditos.`,
+      reason: approve ? undefined : "required", danger: !approve, confirmLabel: approve ? "Recebi o pagamento" : "Recusar",
+    });
+    if (!answer) return;
+    const ok = await run(() => api(`${base}/orders/${order.id}/${approve ? "confirm" : "reject"}`, { method: "POST", body: approve ? undefined : { reason: answer.reason } }),
+      approve ? "Créditos liberados." : "Pedido recusado.");
+    if (ok) list.reload();
+  };
+  return (
+    <>
+      <p className="muted">
+        Pedidos de créditos da sua rede. Pix na chave: confira no banco e confirme. Mercado Pago e InfinitePay confirmam sozinhos (se a InfinitePay não avisar, confira no app dela e confirme aqui).
+        Vendas pelo Pix da plataforma aparecem no financeiro da DeltaTV.
+        {list.meta?.waiting > 0 && <> <strong>{list.meta.waiting} aguardando sua confirmação.</strong></>}
+      </p>
+      <Table>
+        <thead><tr><th>Quando</th><th>Conta</th><th>Créditos</th><th>Valor</th><th>Forma</th><th>Situação</th><th>Ações</th></tr></thead>
+        <tbody>
+          {list.data.map((o) => (
+            <tr key={o.id}>
+              <td>{fmtDateTime(o.createdAt)}</td>
+              <td>{o.partnerName}<div className="muted">{o.partnerEmail}</div></td>
+              <td>{o.credits}</td>
+              <td>{brl(o.amountCents)}</td>
+              <td>{{ pix_key: "Chave Pix", mercadopago: "Mercado Pago", infinitepay: "InfinitePay" }[o.method]}</td>
+              <td><Badge status={ORDER[o.status]?.[0] || o.status} label={ORDER[o.status]?.[1]} />{o.note && <div className="muted">{o.note}</div>}</td>
+              <td className="actions">
+                {canDecide && o.method !== "mercadopago" && ["pending", "claimed"].includes(o.status) && (
+                  <>
+                    <button type="button" className="btn primary" onClick={() => decide(o, true)}>Confirmar</button>
+                    <button type="button" className="btn" onClick={() => decide(o, false)}>Recusar</button>
+                  </>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      <Empty loading={list.loading} error={list.error} count={list.data.length} />
+      <Pager meta={list.meta} onPage={list.setPage} />
+    </>
+  );
+}
+
+
+function Accounts({ base, isSuper, canCreate, onOpen }) {
   const list = useList(`${base}/accounts`);
   const { filter } = list;
   const [q, setQ] = useState("");
   const [role, setRole] = useState("");
-  const [modal, setModal] = useState(null);
+  const [creating, setCreating] = useState(false);
   const dq = useDebounced(q);
   useEffect(() => { filter({ q: dq || undefined, role: role || undefined }); }, [dq, role]); // eslint-disable-line react-hooks/exhaustive-deps
-  const done = () => { setModal(null); list.reload(); };
-
-  const toggleBlock = async (account) => {
-    const block = account.status === "active";
-    const answer = await confirm({
-      title: block ? "Bloquear conta" : "Reativar conta",
-      message: block ? `${account.name} e os clientes dela ficam sem acesso.` : `${account.name} volta a ter acesso.`,
-      reason: block ? "required" : "optional", danger: block, confirmLabel: block ? "Bloquear" : "Reativar",
-    });
-    if (!answer) return;
-    const ok = await run(() => api(`/admin/partners/${account.id}/${block ? "block" : "reactivate"}`, { method: "POST", body: { reason: answer.reason } }),
-      block ? "Conta bloqueada." : "Conta reativada.");
-    if (ok) list.reload();
-  };
 
   return (
     <>
       <p className="muted">
         Serviço separado, com painel próprio{list.meta?.panelUrl && <>: <a href={list.meta.panelUrl} target="_blank" rel="noopener noreferrer">{list.meta.panelUrl}</a></>}.
-        Crie aqui o primeiro Master; ele monta a rede no painel dele, pelo link de convite.
+        Crie o primeiro Master aqui ou envie o link de convite. Use Gerenciar para controlar cada conta.
       </p>
       <div className="toolbar">
         <input placeholder="Buscar por nome ou e-mail" aria-label="Buscar conta" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -72,10 +249,10 @@ function Accounts({ base, isSuper, canCreate }) {
           <option value="master">Masters</option>
           <option value="reseller">Revendas</option>
         </select>
-        {canCreate && <button type="button" className="btn primary" onClick={() => setModal({ type: "new" })}>Criar Master</button>}
+        {canCreate && <button type="button" className="btn primary" onClick={() => setCreating(true)}>Criar Master</button>}
       </div>
       <Table>
-        <thead><tr><th>Conta</th><th>Tipo</th><th>Situação</th><th>Vence em</th><th>Créditos</th><th>Clientes</th><th>Aparelhos</th>{isSuper && <th>Ações</th>}</tr></thead>
+        <thead><tr><th>Conta</th><th>Tipo</th><th>Situação</th><th>Vence em</th><th>Créditos</th><th>Clientes</th><th>Aparelhos</th><th>Ações</th></tr></thead>
         <tbody>
           {list.data.map((a) => (
             <tr key={a.id}>
@@ -86,52 +263,15 @@ function Accounts({ base, isSuper, canCreate }) {
               <td>{a.credits}</td>
               <td>{a.clients}{a.clientLimit != null && `/${a.clientLimit}`}</td>
               <td>{a.devices}</td>
-              {isSuper && (
-                <td className="actions">
-                  <RowMenu items={[
-                    { label: "Adicionar créditos", onClick: () => setModal({ type: "credits", account: a }), hidden: a.role !== "master" },
-                    { label: "Liberar meses", onClick: () => setModal({ type: "months", account: a }) },
-                    { label: a.status === "active" ? "Bloquear" : "Reativar", onClick: () => toggleBlock(a) },
-                    { label: "Excluir", danger: true, onClick: () => setModal({ type: "delete", account: a }) },
-                  ]} />
-                </td>
-              )}
+              <td className="actions"><button type="button" className="btn" onClick={() => onOpen(a.id)}>Gerenciar</button></td>
             </tr>
           ))}
         </tbody>
       </Table>
       <Empty loading={list.loading} error={list.error} count={list.data.length} />
       <Pager meta={list.meta} onPage={list.setPage} />
-      {modal?.type === "new" && <NewMaster base={base} isSuper={isSuper} onClose={() => setModal(null)} onDone={done} />}
-      {modal?.type === "credits" && <AddCredits account={modal.account} onClose={() => setModal(null)} onDone={done} />}
-      {modal?.type === "months" && <GrantMonths account={modal.account} onClose={() => setModal(null)} onDone={done} />}
-      {modal?.type === "delete" && <DeleteAccount account={modal.account} onClose={() => setModal(null)} onDone={done} />}
+      {creating && <NewMaster base={base} isSuper={isSuper} onClose={() => setCreating(false)} onDone={() => { setCreating(false); list.reload(); }} />}
     </>
-  );
-}
-
-/** Formulário em modal: envia uma vez, mostra o erro do servidor e fecha só quando dá certo. */
-function FormModal({ title, submitLabel, valid, danger, onSubmit, onClose, onDone, success, children }) {
-  const run = useAction();
-  const [busy, setBusy] = useState(false);
-  const submit = async (event) => {
-    event.preventDefault();
-    if (!valid || busy) return;
-    setBusy(true);
-    const ok = await run(onSubmit, success);
-    setBusy(false);
-    if (ok) onDone();
-  };
-  return (
-    <Modal title={title} onClose={onClose}>
-      <form onSubmit={submit}>
-        {children}
-        <div className="actions">
-          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
-          <button className={`btn ${danger ? "danger" : "primary"}`} disabled={!valid || busy}>{busy ? "Aguarde…" : submitLabel}</button>
-        </div>
-      </form>
-    </Modal>
   );
 }
 
@@ -152,49 +292,7 @@ function NewMaster({ base, isSuper, onClose, onDone }) {
       <Field label="WhatsApp (opcional)"><input value={form.phone} onChange={set("phone")} maxLength={40} /></Field>
       {isSuper
         ? <Field label="Meses liberados" hint="0 cria em teste grátis. Para o Master já criar revendas, libere pelo menos 1 mês."><input type="number" min="0" max="36" value={form.months} onChange={set("months")} /></Field>
-        : <p className="muted">A conta começa em teste grátis. Meses pagos são liberados pela DeltaTV.</p>}
-    </FormModal>
-  );
-}
-
-function AddCredits({ account, onClose, onDone }) {
-  const [delta, setDelta] = useState("");
-  const [note, setNote] = useState("");
-  const amount = Number(delta);
-  return (
-    <FormModal title={`Créditos · ${account.name}`} submitLabel="Aplicar" success="Saldo ajustado." onClose={onClose} onDone={onDone}
-      valid={Number.isInteger(amount) && amount !== 0 && note.trim().length >= 3}
-      onSubmit={() => api(`/admin/credits/wallets/${account.id}/adjust`, { method: "POST", body: { delta: amount, note: note.trim() } })}>
-      <p className="muted">Saldo atual: <strong>{account.credits}</strong>. 1 crédito = 1 revenda por 1 mês.</p>
-      <Field label="Créditos" hint="Positivo adiciona; negativo remove."><input type="number" value={delta} onChange={(e) => setDelta(e.target.value)} /></Field>
-      <Field label="Motivo"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} /></Field>
-    </FormModal>
-  );
-}
-
-function GrantMonths({ account, onClose, onDone }) {
-  const [value, setValue] = useState("1");
-  const months = Number(value);
-  return (
-    <FormModal title={`Liberar meses · ${account.name}`} submitLabel="Liberar" success="Prazo liberado." onClose={onClose} onDone={onDone}
-      valid={Number.isInteger(months) && months >= 1 && months <= 36}
-      onSubmit={() => api(`/admin/revenda-pro/accounts/${account.id}/grant-months`, { method: "POST", body: { months } })}>
-      <p className="muted">Renova o painel sem cobrar crédito (cortesia ou pagamento por fora).</p>
-      <Field label="Meses"><input type="number" min="1" max="36" value={value} onChange={(e) => setValue(e.target.value)} /></Field>
-    </FormModal>
-  );
-}
-
-function DeleteAccount({ account, onClose, onDone }) {
-  const [confirmation, setConfirmation] = useState("");
-  const [reason, setReason] = useState("");
-  return (
-    <FormModal title={`Excluir · ${account.name}`} submitLabel="Excluir" danger success="Conta movida para a Lixeira." onClose={onClose} onDone={onDone}
-      valid={confirmation === account.name && reason.trim().length >= 8}
-      onSubmit={() => api(`/admin/partners/${account.id}`, { method: "DELETE", body: { confirmation, reason: reason.trim(), deleteClients: true, deleteDevices: true } })}>
-      <p>A conta, os {account.clients} cliente(s) e os {account.devices} aparelho(s) dela vão para a Lixeira.</p>
-      <Field label={`Digite o nome da conta: ${account.name}`}><input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} /></Field>
-      <Field label="Motivo (mínimo 8 caracteres)"><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
+        : <p className="muted">A conta começa em teste grátis. Para liberar meses, abra a conta depois de criar.</p>}
     </FormModal>
   );
 }
@@ -227,7 +325,7 @@ function SettingsForm({ initial }) {
     <form className="card" onSubmit={save} style={{ padding: 16, maxWidth: 480 }}>
       <Field label="Preço do painel por mês (R$)" hint="Mesmo valor para Master, revenda e sub-revenda."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
       <Field label="Dias de teste grátis"><input type="number" min="1" max="30" value={form.trialDays} onChange={set("trialDays")} required /></Field>
-      <Field label="Clientes permitidos no teste"><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>
+      <Field label="Ativações no teste" hint="Limite de aparelhos e de clientes de quem está em teste. Vale para todas as redes."><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>
       <Field label="Dias de carência depois de vencer"><input type="number" min="0" max="27" value={form.graceDays} onChange={set("graceDays")} required /></Field>
       <Field label="Contato do suporte" hint="Aparece na ajuda do painel Revenda Pro (WhatsApp, e-mail ou link)."><input value={form.supportContact} onChange={set("supportContact")} maxLength={200} /></Field>
       <div className="actions"><button className="btn primary" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button></div>
