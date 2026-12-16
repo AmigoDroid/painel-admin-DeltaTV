@@ -53,6 +53,7 @@ import ProfilePage from "./ProfilePage.jsx";
 import WhiteLabel from "./pages/WhiteLabel.jsx";
 import ClientApps from "./pages/ClientApps.jsx";
 import HelpManagement from "./pages/HelpManagement.jsx";
+import RevendaPro from "./pages/RevendaPro.jsx";
 
 const WebAccess = () => <WebAccessPage admin />;
 
@@ -79,6 +80,7 @@ const PAGES = {
   emergencydns: ["Troca emergencial de DNS", EmergencyDnsPage],
   sources: ["Fontes globais de conteúdo", Sources],
   resellers: ["Revendas", Resellers],
+  revendapro: ["Revenda Pro", RevendaPro],
   network: ["Rede de distribuição", DistributionNetwork],
   "portal-sales": ["Gerenciar parceiros", Partners],
   support: ["Resolver problema da TV", () => <SupportCenter base="/admin" />],
@@ -113,6 +115,7 @@ const GROUPS = [
       "workspace",
       "partners",
       "resellers",
+      "revendapro",
       "service-packages",
       "invitations",
       "devices",
@@ -295,6 +298,11 @@ const ICONS = {
       <path d="M4 9l1.5-5h13L20 9" />
       <path d="M4 9a2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 005 0" />
       <path d="M5 12v8h14v-8M10 20v-5h4v5" />
+    </>
+  ),
+  revendapro: (
+    <>
+      <path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17l-5.4 2.8 1.1-6.1-4.5-4.3 6.1-.8z" />
     </>
   ),
   clients: (
@@ -838,7 +846,7 @@ function Shell({ user }) {
             <NetworkFinance />
           ) : user.role === "admin" && page === "devices" ? (
             <Devices key={page} scoped />
-          ) : user.role === "admin" && page !== "downloads" ? (
+          ) : user.role === "admin" && page !== "downloads" && page !== "revendapro" ? (
             <NetworkWorkspace
               key={page}
               section={adminView || "workspace"}
