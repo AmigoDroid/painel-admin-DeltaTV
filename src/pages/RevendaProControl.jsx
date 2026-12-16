@@ -8,6 +8,8 @@ const ROLE = { master: "Master", reseller: "Revenda" };
 const KIND = { topup: "Compra", panel_renewal: "Renovação de painel", transfer_in: "Recebidos", transfer_out: "Repassados", adjust: "Ajuste do admin" };
 const METHOD = { pix_key: "Chave Pix", mercadopago: "Mercado Pago", infinitepay: "InfinitePay", platform: "Pix da plataforma" };
 
+const STATUS = { pending: "Aguardando", claimed: "Disse que pagou", waiting: "Pago, falta crédito", paid: "Pago", rejected: "Recusado", cancelled: "Cancelado", expired: "Expirado" };
+
 const Stat = ({ label, value, hint }) => (
   <div className="card" style={{ padding: 14, minWidth: 170, flex: "1 1 170px" }}>
     <div className="muted">{label}</div><strong style={{ fontSize: 22 }}>{value}</strong>{hint && <div className="muted">{hint}</div>}
@@ -25,7 +27,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
   const [view, setView] = useState("clients");
   if (loaded.error) return <><button type="button" className="btn" onClick={onBack}>← Voltar</button><LoadError error={loaded.error} onRetry={loaded.reload} /></>;
   if (!loaded.data) return <p className="muted">Carregando…</p>;
-  const { account: a, finance, children, providers, codes, devices, ledger } = loaded.data;
+  const { account: a, finance, children, providers, codes, devices, ledger, payments } = loaded.data;
   const done = () => { setModal(null); loaded.reload(); };
   const post = (path, body, success) => run(() => api(`${base}/accounts/${id}/${path}`, { method: "POST", body }), success);
   const ask = async (opts, action) => {
@@ -77,7 +79,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
         <Stat label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
       </Stats>
       <div className="tabs">
-        {[["clients", "Clientes"], ["devices", `Aparelhos (${devices.length})`], ["network", `Revendas abaixo (${children.length})`], ["dns", "DNS e códigos"], ["ledger", "Créditos"]].map(([key, label]) => (
+        {[["clients", "Clientes"], ["devices", `Aparelhos (${devices.length})`], ["network", `Revendas abaixo (${children.length})`], ["dns", "DNS e códigos"], ["ledger", "Créditos"], ["payments", "Pagamentos"]].map(([key, label]) => (
           <button type="button" key={key} className={`tab ${view === key ? "active" : ""}`} onClick={() => setView(key)}>{label}</button>
         ))}
       </div>
@@ -96,6 +98,10 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
         <Simple head={["DNS", "Endereço", "Situação"]} empty="Nenhum DNS." rows={providers.map((p) => [p.name, p.baseUrl, <Badge key="s" status={p.status} />])} />
         <Simple head={["Código", "Nome", "DNS", "Situação"]} empty="Nenhum código." rows={codes.map((c) => [c.code, c.label || "—", providers.find((p) => p.id === c.providerId)?.name || "—", <Badge key="s" status={c.status} />])} />
       </>}
+      {view === "payments" && <Simple head={["Quando", "De → para", "Pedido", "Valor", "Forma", "Situação"]} empty="Nenhum pagamento." rows={payments.map((o) => [
+        fmtDateTime(o.at), `${o.buyer} → ${o.seller || "Admin da rede"}`, o.kind === "renewal" ? `${o.credits} mês(es)` : `${o.credits} crédito(s)`,
+        brl(o.amountCents), METHOD[o.method] || o.method, STATUS[o.status] || o.status,
+      ])} />}
       {view === "ledger" && <Simple head={["Quando", "Movimento", "Créditos", "Saldo", "Por"]} empty="Sem movimentações." rows={ledger.map((l) => [
         fmtDateTime(l.at), <span key="k">{KIND[l.kind] || l.kind}{l.note && <div className="muted">{l.note}</div>}</span>, l.delta > 0 ? `+${l.delta}` : l.delta, l.balanceAfter, l.actor || "—",
       ])} />}

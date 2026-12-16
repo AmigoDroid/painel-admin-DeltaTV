@@ -193,7 +193,7 @@ function Orders({ base, canDecide }) {
   return (
     <>
       <p className="muted">
-        Pedidos de créditos da sua rede. Pix na chave: confira no banco e confirme. Mercado Pago e InfinitePay confirmam sozinhos (se a InfinitePay não avisar, confira no app dela e confirme aqui).
+        Pedidos pagos direto para você, pelas contas do topo da rede. Cada Master confirma os da própria rede. Pix na chave: confira no banco e confirme. Mercado Pago e InfinitePay confirmam sozinhos (se a InfinitePay não avisar, confira no app dela e confirme aqui).
         Vendas pelo Pix da plataforma aparecem no financeiro da DeltaTV.
         {list.meta?.waiting > 0 && <> <strong>{list.meta.waiting} aguardando sua confirmação.</strong></>}
       </p>
