@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDate, fmtDateTime, useAction, useDebounced, useList, useLoad, useUi, toCents } from "../ui.jsx";
-import { FormModal, State, Stat, Stats, brl } from "./RevendaProShared.jsx";
+import { FormModal, State, Stat, Stats, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
 
 const ROLE = { master: "Master", reseller: "Revenda" };
 const KIND = { topup: "Compra", panel_renewal: "Renovação de painel", transfer_in: "Recebidos", transfer_out: "Repassados", adjust: "Ajuste do admin" };
@@ -68,7 +68,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       </div>
       <Stats>
         <Stat label="Créditos" value={a.credits} />
-        <Stat label="Valor do crédito" value={brl(a.priceCents)} hint={a.customPriceCents != null ? "Preço combinado" : "Padrão do painel"} />
+        <Stat label="Valor do crédito" value={brl(a.priceCents)} hint={[a.customPriceCents != null || a.customPriceTiers ? "Combinado" : "Padrão do painel", ...(a.priceTiers ?? []).map((t) => `${t.min}+: ${brl(t.priceCents)}`)].join(" · ")} />
         <Stat label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
         {a.isTop && <Stat label="Mensalidade" value={brl(a.monthlyFeeCents)} hint={`${a.customFeeCents != null ? "Combinada" : "Padrão"} · já pagou ${brl(finance.feesPaidCents)}`} />}
         <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
@@ -277,17 +277,25 @@ function Price({ base, account, ...modal }) {
   const text = (cents) => (cents != null ? (cents / 100).toFixed(2).replace(".", ",") : "");
   const [value, setValue] = useState(text(account.customPriceCents));
   const [fee, setFee] = useState(text(account.customFeeCents));
+  const [tiers, setTiers] = useState(() => tiersToForm(account.customPriceTiers));
+  const master = account.role === "master";
   const cents = (v) => (v.trim() ? toCents(v) : null);
   const ok = (v) => !v.trim() || (toCents(v) >= 100 && toCents(v) <= 1_000_000);
   return (
-    <FormModal title={`Valores combinados · ${account.name}`} submitLabel="Salvar" success="Valores salvos." {...modal} valid={ok(value) && ok(fee)}
-      onSubmit={() => api(`${base}/accounts/${account.id}/price`, { method: "PUT", body: { priceCents: cents(value), ...(account.isTop ? { feeCents: cents(fee) } : {}) } })}>
+    <FormModal title={`Valores combinados · ${account.name}`} submitLabel="Salvar" success="Valores salvos." {...modal} valid={ok(value) && ok(fee) && tiersValid(tiers, toCents)}
+      onSubmit={() => api(`${base}/accounts/${account.id}/price`, { method: "PUT", body: {
+        priceCents: cents(value), ...(account.isTop ? { feeCents: cents(fee) } : {}), ...(master ? { priceTiers: tiers.length ? tiersFromForm(tiers, toCents) : null } : {}),
+      } })}>
       {account.isTop && <Field label="Mensalidade do painel (R$)" hint="Em branco usa o padrão.">
         <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="Padrão do painel" />
       </Field>}
       <Field label="Valor do crédito (R$)" hint="Em branco usa o padrão. Mínimo R$ 1,00.">
         <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Padrão do painel" />
       </Field>
+      {master && <>
+        <TierEditor rows={tiers} onChange={setTiers} toCents={toCents} />
+        <p className="muted">Com preço ou faixa combinados, as faixas padrão deixam de valer para esta conta.</p>
+      </>}
       <p className="muted">É o que esta conta paga a quem está acima dela. Pedidos já gerados mantêm o valor antigo.</p>
     </FormModal>
   );

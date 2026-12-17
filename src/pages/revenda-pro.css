@@ -92,3 +92,11 @@ body.rp-open .modal header { background: var(--rp-surface); }
 }
 /* O ícone acompanha a cor do texto do botão. */
 body.rp-open :is(.rp, .modal) .btn .icon { color: inherit; stroke: currentColor; }
+
+/* Faixas de preço por quantidade */
+:is(.rp, body.rp-open .modal) .rp-tiers { display: grid; gap: 10px; margin: 8px 0 14px; justify-items: start; }
+:is(.rp, body.rp-open .modal) .rp-tiers p { margin: 0; }
+:is(.rp, body.rp-open .modal) .rp-tier { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; width: 100%; }
+:is(.rp, body.rp-open .modal) .rp-tier label { display: grid; gap: 4px; flex: 1 1 110px; }
+:is(.rp, body.rp-open .modal) .rp-tier input { width: 100%; }
+:is(.rp, body.rp-open .modal) .rp-tier > span { flex: 1 1 120px; padding-bottom: 10px; }

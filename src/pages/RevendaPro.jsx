@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { api, getAuth } from "../api.js";
 import { AccountPanel, Finance, Legacy } from "./RevendaProControl.jsx";
-import { Card, FormModal, State, brl } from "./RevendaProShared.jsx";
+import { Card, FormModal, State, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
 import { Icon, Sprite } from "./RevendaProIcons.jsx";
 import "./revenda-pro.css";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDateTime, toCents, useAction, useDebounced, useList, useLoad, useUi } from "../ui.jsx";
@@ -272,7 +272,7 @@ function Accounts({ base, isSuper, canCreate, onOpen }) {
               <td>{a.role === "master" ? "Master" : "Revenda"}{a.parentName && <div className="muted">de {a.parentName}</div>}</td>
               <td><State account={a} /></td>
               <td>{fmtDateTime(a.endsAt)}</td>
-              <td>{a.credits}{a.customPriceCents != null && <div className="muted">crédito a {brl(a.customPriceCents)}</div>}{a.customFeeCents != null && <div className="muted">mensalidade {brl(a.customFeeCents)}</div>}</td>
+              <td>{a.credits}{a.customPriceCents != null && <div className="muted">crédito a {brl(a.customPriceCents)}</div>}{a.customPriceTiers && <div className="muted">faixas próprias</div>}{a.customFeeCents != null && <div className="muted">mensalidade {brl(a.customFeeCents)}</div>}</td>
               <td>{a.clients}{a.clientLimit != null && `/${a.clientLimit}`}</td>
               <td>{a.devices}</td>
               <td className="actions"><button type="button" className="btn" onClick={() => onOpen(a.id)}>Gerenciar</button></td>
@@ -324,11 +324,12 @@ function SettingsForm({ initial }) {
     trialClientLimit: initial.trialClientLimit, graceDays: initial.graceDays, supportContact: initial.supportContact,
   });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const [tiers, setTiers] = useState(() => tiersToForm(initial.priceTiers));
   const save = async (event) => {
     event.preventDefault();
     setBusy(true);
     await run(() => api("/admin/revenda-pro/settings", { method: "PUT", body: {
-      priceCents: toCents(form.price), masterFeeCents: toCents(form.fee), trialDays: Number(form.trialDays), trialClientLimit: Number(form.trialClientLimit),
+      priceCents: toCents(form.price), masterFeeCents: toCents(form.fee), priceTiers: tiersFromForm(tiers, toCents), trialDays: Number(form.trialDays), trialClientLimit: Number(form.trialClientLimit),
       graceDays: Number(form.graceDays), supportContact: form.supportContact.trim(),
     } }), "Regras salvas.");
     setBusy(false);
@@ -337,12 +338,13 @@ function SettingsForm({ initial }) {
     <form className="card rp-card rp-narrow" onSubmit={save}>
       <h3><Icon name="settings" />Regras do serviço</h3>
       <Field label="Valor do crédito (R$)" hint="1 crédito = 1 mês de painel. Vale para todos que não têm preço combinado."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
+      <TierEditor rows={tiers} onChange={setTiers} toCents={toCents} />
       <Field label="Mensalidade do Master principal (R$)" hint="Mantém o painel dele ativo. É paga à parte dos créditos."><input inputMode="decimal" value={form.fee} onChange={set("fee")} required /></Field>
       <Field label="Dias de teste grátis"><input type="number" min="1" max="30" value={form.trialDays} onChange={set("trialDays")} required /></Field>
       <Field label="Ativações no teste" hint="Limite de aparelhos e de clientes de quem está em teste. Vale para todas as redes."><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>
       <Field label="Dias de carência depois de vencer"><input type="number" min="0" max="27" value={form.graceDays} onChange={set("graceDays")} required /></Field>
       <Field label="Contato do suporte" hint="Aparece na ajuda do painel Revenda Pro (WhatsApp, e-mail ou link)."><input value={form.supportContact} onChange={set("supportContact")} maxLength={200} /></Field>
-      <div className="actions"><button className="btn primary" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button></div>
+      <div className="actions"><button className="btn primary" disabled={busy || !tiersValid(tiers, toCents)}>{busy ? "Salvando…" : "Salvar"}</button></div>
     </form>
   );
 }
