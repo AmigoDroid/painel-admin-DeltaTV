@@ -1,28 +1,24 @@
 /** Revenda Pro — chamados de suporte: ver quem abriu, a rede acima, conversar e resolver. */
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { openChatDock } from "../chatDock.js";
 import { Badge, Empty, Field, LoadError, Pager, Table, fmtDateTime, useAction, useList, useLoad } from "../ui.jsx";
 import { Card, FormModal, State } from "./RevendaProShared.jsx";
 
 const STATUS = { open: ["Aberto", "pending"], in_progress: ["Em atendimento", "expired"], resolved: ["Resolvido", "active"] };
 const Status = ({ status }) => <Badge status={STATUS[status]?.[1]} label={STATUS[status]?.[0]} />;
-/** Abre a conversa do chamado. A aba é criada já no clique, senão o navegador bloqueia. */
+/** Abre a conversa do chamado numa janela dentro do painel. */
 function useChat(base) {
   const run = useAction();
-  return async (ticketId) => {
-    const win = window.open("", "_blank");
-    if (win) win.opener = null;
-    let url;
-    await run(async () => { url = (await api(`${base}/tickets/${ticketId}/chat`, { method: "POST", body: {} })).url; });
-    if (!url) win?.close();
-    else if (win) win.location.replace(url);
-    else window.location.assign(url);
-  };
+  return (ticket) => openChatDock({
+    id: ticket.id, title: `Chamado #${ticket.number} · ${ticket.partnerName ?? ticket.account?.name ?? "Revenda"}`,
+    getUrl: async () => { let url; await run(async () => { url = (await api(`${base}/tickets/${ticket.id}/chat`, { method: "POST", body: {} })).url; }); return url; },
+  });
 }
 const ChatSetup = () => (
   <div className="card rp-card" role="alert">
     <h3>O chat ainda não está ligado</h3>
-    <p>Na VPS: instale o pacote <strong>deltachat-suporte</strong> no DeltaChat e coloque a mesma chave em <code>SUPPORT_SECRET</code> (DeltaChat) e <code>DELTACHAT_SECRET</code> (backend). Reinicie os dois.</p>
+    <p>Na VPS: instale o pacote <strong>deltachat-suporte</strong> no DeltaChat, atualize o backend e reinicie os dois.</p>
     <p className="muted">Para conferir, na pasta do backend: <code>node scripts/testar-chat-suporte.mjs</code></p>
   </div>
 );
@@ -65,7 +61,7 @@ function TicketList({ base, canManage, onOpen }) {
               <td><Status status={t.status} /></td>
               <td>{fmtDateTime(t.createdAt)}</td>
               <td className="actions">
-                {canManage && <button type="button" className="btn primary" disabled={!list.meta?.chatAvailable} onClick={() => chat(t.id)}>Conversar</button>}
+                {canManage && <button type="button" className="btn primary" disabled={!list.meta?.chatAvailable} onClick={() => chat(t)}>Conversar</button>}
                 <button type="button" className="btn" onClick={() => onOpen(t.id)}>Atender</button>
               </td>
             </tr>
@@ -109,7 +105,7 @@ function Ticket({ base, id, canManage, onBack, onOpenAccount }) {
         <p className="muted">Aberto em {fmtDateTime(t.createdAt)} · rede {t.networkName}</p>
         {canManage && (
           <div className="actions left">
-            <button type="button" className="btn primary" disabled={!t.chatAvailable} onClick={() => chat(id)}>Conversar com a revenda</button>
+            <button type="button" className="btn primary" disabled={!t.chatAvailable} onClick={() => chat(t)}>Conversar com a revenda</button>
             {whatsapp(t.account.phone) && <a className="btn" href={whatsapp(t.account.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
             {t.status === "open" && <button type="button" className="btn" onClick={() => change("in_progress", "Chamado em atendimento.")}>Assumir</button>}
             {t.status !== "resolved"

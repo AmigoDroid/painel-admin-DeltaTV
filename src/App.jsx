@@ -1,3 +1,4 @@
+import { closeChatDock } from "./chatDock.js";
 import EmergencyDnsPage from "./EmergencyDnsPage.jsx";
 import { Breadcrumb, PlatformBrand } from "../shared/PanelExperience.jsx";
 import Superadmin from "./pages/Superadmin.jsx";
@@ -605,7 +606,7 @@ function UserMenu({ user, onAccount }) {
             type="button"
             className="btn sm"
             role="menuitem"
-            onClick={logout}
+            onClick={() => { closeChatDock(); logout(); }}
           >
             Sair
           </button>
