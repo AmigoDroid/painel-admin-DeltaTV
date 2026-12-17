@@ -91,7 +91,7 @@ function InviteCard({ base, network, canInvite, reload }) {
     <Card icon="link" title="Link de convite para Masters" narrow>
       <p className="muted">
         Quem se cadastrar por este link vira <strong>Master da sua rede</strong>, em teste grátis de {network.trialDays} dia(s)
-        com até {network.trialLimit} ativações (aparelhos e clientes).
+        com até {network.trialLimit} ativações (aparelhos e clientes). Depois paga {brl(network.masterFeeCents)} de mensalidade, além dos créditos que comprar.
       </p>
       {network.inviteUrl && <Field label="Link"><input readOnly value={network.inviteUrl} onFocus={(e) => e.target.select()} /></Field>}
       {canInvite && (
@@ -193,7 +193,7 @@ function Orders({ base, canDecide }) {
     const answer = await confirm({
       title: approve ? "Confirmar pagamento" : "Recusar pedido",
       message: approve
-        ? `Confira na sua conta se entraram ${brl(order.amountCents)} de ${order.partnerName}. Os ${order.credits} crédito(s) são liberados na hora.`
+        ? `Confira na sua conta se entraram ${brl(order.amountCents)} de ${order.partnerName}. ${order.kind === "monthly" ? "O painel é renovado" : `Os ${order.credits} crédito(s) são liberados`} na hora.`
         : `O pedido de ${order.partnerName} não libera créditos.`,
       reason: approve ? undefined : "required", danger: !approve, confirmLabel: approve ? "Recebi o pagamento" : "Recusar",
     });
@@ -216,7 +216,7 @@ function Orders({ base, canDecide }) {
             <tr key={o.id}>
               <td>{fmtDateTime(o.createdAt)}</td>
               <td>{o.partnerName}<div className="muted">{o.partnerEmail}</div></td>
-              <td>{o.credits}</td>
+              <td>{o.kind === "monthly" ? `Mensalidade (${o.credits} mês/meses)` : o.credits}</td>
               <td>{brl(o.amountCents)}</td>
               <td>{{ pix_key: "Chave Pix", mercadopago: "Mercado Pago", infinitepay: "InfinitePay" }[o.method]}</td>
               <td><Badge status={ORDER[o.status]?.[0] || o.status} label={ORDER[o.status]?.[1]} />{o.note && <div className="muted">{o.note}</div>}</td>
@@ -272,7 +272,7 @@ function Accounts({ base, isSuper, canCreate, onOpen }) {
               <td>{a.role === "master" ? "Master" : "Revenda"}{a.parentName && <div className="muted">de {a.parentName}</div>}</td>
               <td><State account={a} /></td>
               <td>{fmtDateTime(a.endsAt)}</td>
-              <td>{a.credits}{a.customPriceCents != null && <div className="muted">combinado {brl(a.customPriceCents)}</div>}</td>
+              <td>{a.credits}{a.customPriceCents != null && <div className="muted">crédito a {brl(a.customPriceCents)}</div>}{a.customFeeCents != null && <div className="muted">mensalidade {brl(a.customFeeCents)}</div>}</td>
               <td>{a.clients}{a.clientLimit != null && `/${a.clientLimit}`}</td>
               <td>{a.devices}</td>
               <td className="actions"><button type="button" className="btn" onClick={() => onOpen(a.id)}>Gerenciar</button></td>
@@ -320,7 +320,7 @@ function SettingsForm({ initial }) {
   const run = useAction();
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
-    price: (initial.priceCents / 100).toFixed(2).replace(".", ","), trialDays: initial.trialDays,
+    price: (initial.priceCents / 100).toFixed(2).replace(".", ","), fee: (initial.masterFeeCents / 100).toFixed(2).replace(".", ","), trialDays: initial.trialDays,
     trialClientLimit: initial.trialClientLimit, graceDays: initial.graceDays, supportContact: initial.supportContact,
   });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -328,7 +328,7 @@ function SettingsForm({ initial }) {
     event.preventDefault();
     setBusy(true);
     await run(() => api("/admin/revenda-pro/settings", { method: "PUT", body: {
-      priceCents: toCents(form.price), trialDays: Number(form.trialDays), trialClientLimit: Number(form.trialClientLimit),
+      priceCents: toCents(form.price), masterFeeCents: toCents(form.fee), trialDays: Number(form.trialDays), trialClientLimit: Number(form.trialClientLimit),
       graceDays: Number(form.graceDays), supportContact: form.supportContact.trim(),
     } }), "Regras salvas.");
     setBusy(false);
@@ -337,6 +337,7 @@ function SettingsForm({ initial }) {
     <form className="card rp-card rp-narrow" onSubmit={save}>
       <h3><Icon name="settings" />Regras do serviço</h3>
       <Field label="Valor do crédito (R$)" hint="1 crédito = 1 mês de painel. Vale para todos que não têm preço combinado."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
+      <Field label="Mensalidade do Master principal (R$)" hint="Mantém o painel dele ativo. É paga à parte dos créditos."><input inputMode="decimal" value={form.fee} onChange={set("fee")} required /></Field>
       <Field label="Dias de teste grátis"><input type="number" min="1" max="30" value={form.trialDays} onChange={set("trialDays")} required /></Field>
       <Field label="Ativações no teste" hint="Limite de aparelhos e de clientes de quem está em teste. Vale para todas as redes."><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>
       <Field label="Dias de carência depois de vencer"><input type="number" min="0" max="27" value={form.graceDays} onChange={set("graceDays")} required /></Field>

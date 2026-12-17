@@ -55,7 +55,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
             <button type="button" className={`btn ${a.status === "active" ? "danger" : "primary"}`} onClick={() => setModal("status")}>{a.status === "active" ? "Bloquear" : "Reativar"}</button>
           </>}
           {can.money && <>
-            {isSuper && <button type="button" className="btn" onClick={() => setModal("price")}>Valor do crédito</button>}
+            {isSuper && <button type="button" className="btn" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</button>}
             <button type="button" className="btn" onClick={() => setModal("credits")}>Créditos</button>
             <button type="button" className="btn" onClick={() => setModal("months")}>Liberar meses</button>
             <button type="button" className="btn" onClick={() => setModal("expiry")}>Alterar vencimento</button>
@@ -70,6 +70,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
         <Stat label="Créditos" value={a.credits} />
         <Stat label="Valor do crédito" value={brl(a.priceCents)} hint={a.customPriceCents != null ? "Preço combinado" : "Padrão do painel"} />
         <Stat label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
+        {a.isTop && <Stat label="Mensalidade" value={brl(a.monthlyFeeCents)} hint={`${a.customFeeCents != null ? "Combinada" : "Padrão"} · já pagou ${brl(finance.feesPaidCents)}`} />}
         <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
         <Stat label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
       </Stats>
@@ -94,7 +95,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
         <Simple head={["Código", "Nome", "DNS", "Situação"]} empty="Nenhum código." rows={codes.map((c) => [c.code, c.label || "—", providers.find((p) => p.id === c.providerId)?.name || "—", <Badge key="s" status={c.status} />])} />
       </>}
       {view === "payments" && <Simple head={["Quando", "De → para", "Pedido", "Valor", "Forma", "Situação"]} empty="Nenhum pagamento." rows={payments.map((o) => [
-        fmtDateTime(o.at), `${o.buyer} → ${o.seller || "Admin da rede"}`, o.kind === "renewal" ? `${o.credits} mês(es)` : `${o.credits} crédito(s)`,
+        fmtDateTime(o.at), `${o.buyer} → ${o.seller || "Admin da rede"}`, o.kind === "monthly" ? `Mensalidade (${o.credits})` : o.kind === "renewal" ? `${o.credits} mês(es)` : `${o.credits} crédito(s)`,
         brl(o.amountCents), METHOD[o.method] || o.method, STATUS[o.status] || o.status,
       ])} />}
       {view === "ledger" && <Simple head={["Quando", "Movimento", "Créditos", "Saldo", "Por"]} empty="Sem movimentações." rows={ledger.map((l) => [
@@ -273,17 +274,21 @@ function Status({ base, account, below, ...modal }) {
 }
 
 function Price({ base, account, ...modal }) {
-  const [value, setValue] = useState(account.customPriceCents != null ? (account.customPriceCents / 100).toFixed(2).replace(".", ",") : "");
-  const empty = !value.trim();
-  const cents = empty ? null : toCents(value);
+  const text = (cents) => (cents != null ? (cents / 100).toFixed(2).replace(".", ",") : "");
+  const [value, setValue] = useState(text(account.customPriceCents));
+  const [fee, setFee] = useState(text(account.customFeeCents));
+  const cents = (v) => (v.trim() ? toCents(v) : null);
+  const ok = (v) => !v.trim() || (toCents(v) >= 100 && toCents(v) <= 1_000_000);
   return (
-    <FormModal title={`Valor do crédito · ${account.name}`} submitLabel="Salvar" success={empty ? "Voltou ao valor padrão." : "Preço combinado salvo."} {...modal}
-      valid={empty || (cents >= 100 && cents <= 1_000_000)}
-      onSubmit={() => api(`${base}/accounts/${account.id}/price`, { method: "PUT", body: { priceCents: cents } })}>
-      <Field label="Preço combinado (R$)" hint="Deixe em branco para usar o valor padrão do painel. Mínimo R$ 1,00.">
+    <FormModal title={`Valores combinados · ${account.name}`} submitLabel="Salvar" success="Valores salvos." {...modal} valid={ok(value) && ok(fee)}
+      onSubmit={() => api(`${base}/accounts/${account.id}/price`, { method: "PUT", body: { priceCents: cents(value), ...(account.isTop ? { feeCents: cents(fee) } : {}) } })}>
+      {account.isTop && <Field label="Mensalidade do painel (R$)" hint="Em branco usa o padrão.">
+        <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="Padrão do painel" />
+      </Field>}
+      <Field label="Valor do crédito (R$)" hint="Em branco usa o padrão. Mínimo R$ 1,00.">
         <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Padrão do painel" />
       </Field>
-      <p className="muted">É o que esta conta paga por crédito (ou por mês) a quem está acima dela. Pedidos já gerados mantêm o valor antigo.</p>
+      <p className="muted">É o que esta conta paga a quem está acima dela. Pedidos já gerados mantêm o valor antigo.</p>
     </FormModal>
   );
 }
@@ -361,7 +366,7 @@ export function Finance({ base, isSuper }) {
   const d = loaded.data;
   const exportCsv = () => downloadCsv(`revenda-pro-${d.from}-a-${d.to}.csv`, [
     ["Data", "Conta", "Créditos", "Valor (R$)", "Forma"],
-    ...d.statement.map((r) => [fmtDateTime(r.at), r.account, r.credits, (r.amountCents / 100).toFixed(2).replace(".", ","), METHOD[r.method] || r.method]),
+    ...d.statement.map((r) => [fmtDateTime(r.at), r.account, r.kind === "monthly" ? "Mensalidade" : r.credits, (r.amountCents / 100).toFixed(2).replace(".", ","), METHOD[r.method] || r.method]),
   ]);
   return (
     <>
@@ -392,7 +397,7 @@ export function Finance({ base, isSuper }) {
             <Stat label="Créditos em carteiras" value={d.network.creditsInWallets} />
           </Stats>
           <h3>Vendas no período</h3>
-          <Simple head={["Quando", "Conta", "Créditos", "Valor", "Forma"]} empty="Nenhuma venda no período." rows={d.statement.map((r) => [fmtDateTime(r.at), r.account, r.credits, brl(r.amountCents), METHOD[r.method] || r.method])} />
+          <Simple head={["Quando", "Conta", "Créditos", "Valor", "Forma"]} empty="Nenhuma venda no período." rows={d.statement.map((r) => [fmtDateTime(r.at), r.account, r.kind === "monthly" ? "Mensalidade" : r.credits, brl(r.amountCents), METHOD[r.method] || r.method])} />
           <h3>Últimos 12 meses</h3>
           <Simple head={["Mês", "Créditos", "Recebido"]} empty="Sem vendas ainda." rows={d.months.map((m) => [m.month.split("-").reverse().join("/"), m.credits, brl(m.amountCents)])} />
         </>
