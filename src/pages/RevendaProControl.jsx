@@ -178,10 +178,10 @@ function Edit({ base, account, ...modal }) {
 function Password({ base, account, ...modal }) {
   const [password, setPassword] = useState("");
   return (
-    <FormModal title={`Nova senha · ${account.name}`} submitLabel="Trocar senha" success="Senha alterada." {...modal} valid={password.length >= 12}
+    <FormModal title={`Nova senha · ${account.name}`} submitLabel="Trocar senha" success="Senha alterada." {...modal} valid={password.length >= 8}
       onSubmit={() => send(base, account, "password", { password })}>
       <p className="muted">A conta é desconectada de todos os aparelhos onde o painel estiver aberto.</p>
-      <Field label="Nova senha (mínimo 12 caracteres)"><PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></Field>
+      <Field label="Nova senha (mínimo 8 caracteres)"><PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></Field>
     </FormModal>
   );
 }

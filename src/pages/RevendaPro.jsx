@@ -288,7 +288,7 @@ function NewMaster({ base, canGrant, onClose, onDone }) {
   const [form, setForm] = useState({ name: "", email: "", password: "", phone: "", months: "1" });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const months = canGrant ? Number(form.months) : 0;
-  const valid = form.name.trim().length >= 2 && form.email.includes("@") && form.password.length >= 12 &&
+  const valid = form.name.trim().length >= 2 && form.email.includes("@") && form.password.length >= 8 &&
     (!form.phone.trim() || form.phone.trim().length >= 8) && Number.isInteger(months) && months >= 0 && months <= 36;
   return (
     <FormModal title="Criar Master do Revenda Pro" submitLabel="Criar Master" valid={valid} success="Master criado." onClose={onClose} onDone={onDone}
@@ -297,7 +297,7 @@ function NewMaster({ base, canGrant, onClose, onDone }) {
       } })}>
       <Field label="Nome"><input value={form.name} onChange={set("name")} maxLength={160} required /></Field>
       <Field label="E-mail de acesso" hint="Precisa ser um e-mail que ainda não tem conta."><input type="email" value={form.email} onChange={set("email")} required /></Field>
-      <Field label="Senha (mínimo 12 caracteres)"><PasswordInput value={form.password} onChange={set("password")} autoComplete="new-password" minLength={12} required /></Field>
+      <Field label="Senha (mínimo 8 caracteres)"><PasswordInput value={form.password} onChange={set("password")} autoComplete="new-password" minLength={8} required /></Field>
       <Field label="WhatsApp (opcional)"><input value={form.phone} onChange={set("phone")} maxLength={40} /></Field>
       {canGrant
         ? <Field label="Meses liberados" hint="0 cria em teste grátis. Para o Master já criar revendas, libere pelo menos 1 mês."><input type="number" min="0" max="36" value={form.months} onChange={set("months")} /></Field>
