@@ -6,17 +6,43 @@ import { Card, FormModal, State } from "./RevendaProShared.jsx";
 
 const STATUS = { open: ["Aberto", "pending"], in_progress: ["Em atendimento", "expired"], resolved: ["Resolvido", "active"] };
 const Status = ({ status }) => <Badge status={STATUS[status]?.[1]} label={STATUS[status]?.[0]} />;
+/** Abre a conversa do chamado. A aba é criada já no clique, senão o navegador bloqueia. */
+function useChat(base) {
+  const run = useAction();
+  return async (ticketId) => {
+    const win = window.open("", "_blank");
+    if (win) win.opener = null;
+    let url;
+    await run(async () => { url = (await api(`${base}/tickets/${ticketId}/chat`, { method: "POST", body: {} })).url; });
+    if (!url) win?.close();
+    else if (win) win.location.replace(url);
+    else window.location.assign(url);
+  };
+}
+const ChatSetup = () => (
+  <div className="card rp-card" role="alert">
+    <h3>O chat ainda não está ligado</h3>
+    <p>Na VPS: instale o pacote <strong>deltachat-suporte</strong> no DeltaChat e coloque a mesma chave em <code>SUPPORT_SECRET</code> (DeltaChat) e <code>DELTACHAT_SECRET</code> (backend). Reinicie os dois.</p>
+    <p className="muted">Para conferir, na pasta do backend: <code>node scripts/testar-chat-suporte.mjs</code></p>
+  </div>
+);
+const digits = (phone) => String(phone || "").replace(/\D/g, "");
+const whatsapp = (phone) => {
+  const n = digits(phone);
+  return n.length >= 10 ? `https://wa.me/${n.length <= 11 ? "55" : ""}${n}` : null;
+};
 const WRAP = { whiteSpace: "pre-line", overflowWrap: "anywhere" };
 
 export function Tickets({ base, canManage, onOpenAccount }) {
   const [id, setId] = useState(null);
   return id
     ? <Ticket base={base} id={id} canManage={canManage} onBack={() => setId(null)} onOpenAccount={onOpenAccount} />
-    : <TicketList base={base} onOpen={setId} />;
+    : <TicketList base={base} canManage={canManage} onOpen={setId} />;
 }
 
-function TicketList({ base, onOpen }) {
+function TicketList({ base, canManage, onOpen }) {
   const list = useList(`${base}/tickets`);
+  const chat = useChat(base);
   const [status, setStatus] = useState("pending");
   useEffect(() => { list.filter({ status: status || undefined }); }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -28,7 +54,7 @@ function TicketList({ base, onOpen }) {
           <option value="">Todos</option>
         </select>
       </div>
-      {list.meta?.chatAvailable === false && <p className="muted">O chat ainda não foi configurado no servidor (DELTACHAT_SECRET).</p>}
+      {list.meta?.chatAvailable === false && <ChatSetup />}
       <Table>
         <thead><tr><th>Chamado</th><th>Revenda</th><th>Situação</th><th>Aberto em</th><th>Ações</th></tr></thead>
         <tbody>
@@ -38,7 +64,10 @@ function TicketList({ base, onOpen }) {
               <td>{t.partnerName}<div className="muted">{t.partnerEmail}</div></td>
               <td><Status status={t.status} /></td>
               <td>{fmtDateTime(t.createdAt)}</td>
-              <td className="actions"><button type="button" className="btn" onClick={() => onOpen(t.id)}>Atender</button></td>
+              <td className="actions">
+                {canManage && <button type="button" className="btn primary" disabled={!list.meta?.chatAvailable} onClick={() => chat(t.id)}>Conversar</button>}
+                <button type="button" className="btn" onClick={() => onOpen(t.id)}>Atender</button>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -52,6 +81,7 @@ function TicketList({ base, onOpen }) {
 function Ticket({ base, id, canManage, onBack, onOpenAccount }) {
   const loaded = useLoad(() => api(`${base}/tickets/${id}`), [base, id]);
   const run = useAction();
+  const chat = useChat(base);
   const [resolving, setResolving] = useState(false);
   const back = <div><button type="button" className="btn" onClick={onBack}>← Todos os chamados</button></div>;
   if (loaded.error) return <>{back}<LoadError error={loaded.error} onRetry={loaded.reload} /></>;
@@ -59,15 +89,6 @@ function Ticket({ base, id, canManage, onBack, onOpenAccount }) {
   const t = loaded.data;
   const change = async (status, success) => {
     if (await run(() => api(`${base}/tickets/${id}`, { method: "POST", body: { status } }), success)) loaded.reload();
-  };
-  const chat = async () => {
-    const win = window.open("", "_blank"); // abre já no clique, senão o navegador bloqueia a aba
-    if (win) win.opener = null;
-    let url;
-    await run(async () => { url = (await api(`${base}/tickets/${id}/chat`, { method: "POST", body: {} })).url; });
-    if (!url) win?.close();
-    else if (win) win.location.replace(url);
-    else window.location.assign(url);
   };
   const person = (p, label) => (
     <tr key={p.id}>
@@ -88,7 +109,8 @@ function Ticket({ base, id, canManage, onBack, onOpenAccount }) {
         <p className="muted">Aberto em {fmtDateTime(t.createdAt)} · rede {t.networkName}</p>
         {canManage && (
           <div className="actions left">
-            {t.chatAvailable && <button type="button" className="btn primary" onClick={chat}>Abrir conversa</button>}
+            <button type="button" className="btn primary" disabled={!t.chatAvailable} onClick={() => chat(id)}>Conversar com a revenda</button>
+            {whatsapp(t.account.phone) && <a className="btn" href={whatsapp(t.account.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
             {t.status === "open" && <button type="button" className="btn" onClick={() => change("in_progress", "Chamado em atendimento.")}>Assumir</button>}
             {t.status !== "resolved"
               ? <button type="button" className="btn" onClick={() => setResolving(true)}>Resolver</button>
@@ -96,6 +118,7 @@ function Ticket({ base, id, canManage, onBack, onOpenAccount }) {
           </div>
         )}
       </div>
+      {!t.chatAvailable && <ChatSetup />}
       <Card icon="users" title="Escada da rede">
         <p className="muted">Para migrar, ativar ou liberar meses, abra a ficha de quem abriu o chamado: “Mover na rede” e “Liberar meses”.</p>
         <Table>
