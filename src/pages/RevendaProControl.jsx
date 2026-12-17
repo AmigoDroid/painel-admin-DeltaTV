@@ -2,20 +2,13 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDate, fmtDateTime, useAction, useDebounced, useList, useLoad, useUi } from "../ui.jsx";
-import { FormModal, State, brl } from "./RevendaProShared.jsx";
+import { FormModal, State, Stat, Stats, brl } from "./RevendaProShared.jsx";
 
 const ROLE = { master: "Master", reseller: "Revenda" };
 const KIND = { topup: "Compra", panel_renewal: "Renovação de painel", transfer_in: "Recebidos", transfer_out: "Repassados", adjust: "Ajuste do admin" };
 const METHOD = { pix_key: "Chave Pix", mercadopago: "Mercado Pago", infinitepay: "InfinitePay", platform: "Pix da plataforma" };
 
 const STATUS = { pending: "Aguardando", claimed: "Disse que pagou", waiting: "Pago, falta crédito", paid: "Pago", rejected: "Recusado", cancelled: "Cancelado", expired: "Expirado" };
-
-const Stat = ({ label, value, hint }) => (
-  <div className="card" style={{ padding: 14, minWidth: 170, flex: "1 1 170px" }}>
-    <div className="muted">{label}</div><strong style={{ fontSize: 22 }}>{value}</strong>{hint && <div className="muted">{hint}</div>}
-  </div>
-);
-const Stats = ({ children }) => <div style={{ display: "flex", flexWrap: "wrap", gap: 12, margin: "12px 0" }}>{children}</div>;
 
 /* ---------------------------------------------------------------- ficha da conta */
 
@@ -48,12 +41,12 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
   return (
     <>
       <div><button type="button" className="btn" onClick={onBack}>← Todas as contas</button></div>
-      <div className="card" style={{ padding: 16, marginTop: 12 }}>
+      <div className="card rp-card rp-hero">
         <h3>{a.name} <State account={a} /></h3>
         <p className="muted">
           {ROLE[a.role]} · {a.email}{a.phone && ` · ${a.phone}`}{a.parent && ` · abaixo de ${a.parent.name}`} · vence em {fmtDateTime(a.endsAt)}
         </p>
-        <div className="actions" style={{ flexWrap: "wrap", justifyContent: "flex-start" }}>
+        <div className="actions left">
           {can.manage && <>
             <button type="button" className="btn" onClick={() => setModal("edit")}>Editar cadastro</button>
             <button type="button" className="btn" onClick={toggleRole}>{a.role === "master" ? "Rebaixar para revenda" : "Tornar Master"}</button>
@@ -78,7 +71,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
         <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
         <Stat label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
       </Stats>
-      <div className="tabs">
+      <div className="tabs rp-tabs">
         {[["clients", "Clientes"], ["devices", `Aparelhos (${devices.length})`], ["network", `Revendas abaixo (${children.length})`], ["dns", "DNS e códigos"], ["ledger", "Créditos"], ["payments", "Pagamentos"]].map(([key, label]) => (
           <button type="button" key={key} className={`tab ${view === key ? "active" : ""}`} onClick={() => setView(key)}>{label}</button>
         ))}
@@ -142,7 +135,7 @@ function Clients({ base, id, canManage, onChanged }) {
   };
   return (
     <>
-      <div className="toolbar"><input placeholder="Buscar cliente por nome ou MAC" aria-label="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="toolbar rp-toolbar"><input placeholder="Buscar cliente por nome ou MAC" aria-label="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <Table>
         <thead><tr><th>Cliente</th><th>MAC</th><th>Valor</th><th>Vencimento</th><th>Ações</th></tr></thead>
         <tbody>

@@ -1,6 +1,21 @@
 /** Peças usadas pelas telas do Revenda Pro. */
 import { useState } from "react";
 import { Badge, Modal, useAction } from "../ui.jsx";
+import { Icon } from "./RevendaProIcons.jsx";
+
+/** Número em destaque, no formato do painel Revenda Pro. */
+export const Stat = ({ label, value, hint }) => (
+  <div className="rp-stat"><span>{label}</span><b>{value}</b><small>{hint || "\u00a0"}</small></div>
+);
+export const Stats = ({ children }) => <div className="rp-stats">{children}</div>;
+
+/** Cartão com título e ícone. */
+export const Card = ({ icon, title, children, narrow }) => (
+  <section className={`card rp-card ${narrow ? "rp-narrow" : ""}`}>
+    {title && <h3>{icon && <Icon name={icon} />}{title}</h3>}
+    {children}
+  </section>
+);
 
 export const brl = (cents) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 

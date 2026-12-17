@@ -5,8 +5,12 @@
 import { useEffect, useState } from "react";
 import { api, getAuth } from "../api.js";
 import { AccountPanel, Finance, Legacy } from "./RevendaProControl.jsx";
-import { FormModal, State, brl } from "./RevendaProShared.jsx";
+import { Card, FormModal, State, brl } from "./RevendaProShared.jsx";
+import { Icon, Sprite } from "./RevendaProIcons.jsx";
+import "./revenda-pro.css";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDateTime, toCents, useAction, useDebounced, useList, useLoad, useUi } from "../ui.jsx";
+
+const brand = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#668ffb"/><path d="M16 7l9 17H7z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>')}`;
 
 export default function RevendaPro() {
   const user = getAuth()?.user;
@@ -18,13 +22,18 @@ export default function RevendaPro() {
   const has = (permission) => isSuper || Boolean(user?.delegatedPermissions?.includes(permission));
   // Recebimento e confirmação de dinheiro: só o titular da rede (o servidor confere de novo).
   const owner = !getAuth()?.impersonation;
+  // O visual do Revenda Pro também vale para as janelas e avisos abertos a partir desta tela.
+  useEffect(() => {
+    document.body.classList.add("rp-open");
+    return () => document.body.classList.remove("rp-open");
+  }, []);
   const tabs = [
-    ["accounts", "Contas", true],
-    ["network", "Convite e recebimento", has("network:resellers:read")],
-    ["orders", "Pagamentos", has("network:billing:read")],
-    ["finance", "Balanço", has("network:billing:read")],
-    ["legacy", "Revendas antigas", owner && has("network:resellers:write")],
-    ["settings", "Configurações", isSuper],
+    ["accounts", "Contas", true, "users"],
+    ["network", "Convite e recebimento", has("network:resellers:read"), "link"],
+    ["orders", "Pagamentos", has("network:billing:read"), "qr-code"],
+    ["finance", "Balanço", has("network:billing:read"), "wallet"],
+    ["legacy", "Revendas antigas", owner && has("network:resellers:write"), "refresh-cw"],
+    ["settings", "Configurações", isSuper, "settings"],
   ].filter(([, , visible]) => visible);
   const can = {
     manage: has("network:resellers:write"),
@@ -32,11 +41,15 @@ export default function RevendaPro() {
     sensitive: owner && has("network:resellers:write"),
   };
   return (
-    <>
-      <div className="page-head"><h2>Revenda Pro</h2></div>
-      <div className="tabs">
-        {tabs.map(([key, label]) => (
-          <button type="button" key={key} className={`tab ${tab === key ? "active" : ""}`} onClick={() => { setTab(key); setOpen(null); }}>{label}</button>
+    <div className="rp">
+      <Sprite />
+      <header className="rp-head">
+        <img src={brand} alt="" />
+        <div><h2>Revenda Pro</h2><p>Contas, pagamentos e regras do serviço de revenda.</p></div>
+      </header>
+      <div className="tabs rp-tabs">
+        {tabs.map(([key, label, , icon]) => (
+          <button type="button" key={key} className={`tab ${tab === key ? "active" : ""}`} onClick={() => { setTab(key); setOpen(null); }}><Icon name={icon} />{label}</button>
         ))}
       </div>
       {tab === "accounts" && (open
@@ -47,7 +60,7 @@ export default function RevendaPro() {
       {tab === "network" && <Network base={base} isSuper={isSuper} canInvite={has("network:resellers:write")} canPay={owner && has("network:gateways:write")} />}
       {tab === "orders" && <Orders base={base} canDecide={owner && has("network:billing:write")} />}
       {tab === "settings" && <Settings />}
-    </>
+    </div>
   );
 }
 
@@ -75,8 +88,7 @@ function InviteCard({ base, network, canInvite, reload }) {
   };
   const copy = () => run(() => navigator.clipboard.writeText(network.inviteUrl), "Link copiado.");
   return (
-    <div className="card" style={{ padding: 16, maxWidth: 560, marginBottom: 16 }}>
-      <h3>Link de convite para Masters</h3>
+    <Card icon="link" title="Link de convite para Masters" narrow>
       <p className="muted">
         Quem se cadastrar por este link vira <strong>Master da sua rede</strong>, em teste grátis de {network.trialDays} dia(s)
         com até {network.trialLimit} ativações (aparelhos e clientes).
@@ -86,14 +98,14 @@ function InviteCard({ base, network, canInvite, reload }) {
         <div className="actions">
           {network.inviteUrl ? (
             <>
-              <button type="button" className="btn primary" onClick={copy}>Copiar link</button>
+              <button type="button" className="btn primary" onClick={copy}><Icon name="copy" />Copiar link</button>
               <button type="button" className="btn" disabled={busy} onClick={() => change("POST", "Novo link criado.", ["Gerar novo link", "O link atual deixa de funcionar."])}>Gerar novo link</button>
               <button type="button" className="btn danger" disabled={busy} onClick={() => change("DELETE", "Link desativado.", ["Desativar link", "Ninguém mais consegue se cadastrar por ele."])}>Desativar</button>
             </>
           ) : <button type="button" className="btn primary" disabled={busy} onClick={() => change("POST", "Link criado.")}>Criar link de convite</button>}
         </div>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -123,8 +135,8 @@ function PaymentForm({ base, isSuper, network, canPay, reload }) {
     setBusy(false);
   };
   return (
-    <form className="card" onSubmit={save} style={{ padding: 16, maxWidth: 560 }}>
-      <h3>Forma de recebimento</h3>
+    <form className="card rp-card rp-narrow" onSubmit={save}>
+      <h3><Icon name="wallet" />Forma de recebimento</h3>
       <p className="muted">Os Masters e revendas da sua rede pagam os créditos para você por aqui.</p>
       {!p.ready && <p className="muted"><strong>Ainda não configurada:</strong> ninguém da rede consegue comprar créditos.</p>}
       <fieldset disabled={!canPay} style={{ border: 0, padding: 0, margin: 0 }}>
@@ -242,14 +254,14 @@ function Accounts({ base, isSuper, canCreate, onOpen }) {
         Serviço separado, com painel próprio{list.meta?.panelUrl && <>: <a href={list.meta.panelUrl} target="_blank" rel="noopener noreferrer">{list.meta.panelUrl}</a></>}.
         Crie o primeiro Master aqui ou envie o link de convite. Use Gerenciar para controlar cada conta.
       </p>
-      <div className="toolbar">
-        <input placeholder="Buscar por nome ou e-mail" aria-label="Buscar conta" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="toolbar rp-toolbar">
+        <label className="rp-search"><Icon name="search" /><input placeholder="Buscar por nome ou e-mail" aria-label="Buscar conta" value={q} onChange={(e) => setQ(e.target.value)} /></label>
         <select aria-label="Tipo de conta" value={role} onChange={(e) => setRole(e.target.value)}>
           <option value="">Todas as contas</option>
           <option value="master">Masters</option>
           <option value="reseller">Revendas</option>
         </select>
-        {canCreate && <button type="button" className="btn primary" onClick={() => setCreating(true)}>Criar Master</button>}
+        {canCreate && <button type="button" className="btn primary" onClick={() => setCreating(true)}><Icon name="user-plus" />Criar Master</button>}
       </div>
       <Table>
         <thead><tr><th>Conta</th><th>Tipo</th><th>Situação</th><th>Vence em</th><th>Créditos</th><th>Clientes</th><th>Aparelhos</th><th>Ações</th></tr></thead>
@@ -322,7 +334,8 @@ function SettingsForm({ initial }) {
     setBusy(false);
   };
   return (
-    <form className="card" onSubmit={save} style={{ padding: 16, maxWidth: 480 }}>
+    <form className="card rp-card rp-narrow" onSubmit={save}>
+      <h3><Icon name="settings" />Regras do serviço</h3>
       <Field label="Preço do painel por mês (R$)" hint="Mesmo valor para Master, revenda e sub-revenda."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
       <Field label="Dias de teste grátis"><input type="number" min="1" max="30" value={form.trialDays} onChange={set("trialDays")} required /></Field>
       <Field label="Ativações no teste" hint="Limite de aparelhos e de clientes de quem está em teste. Vale para todas as redes."><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>

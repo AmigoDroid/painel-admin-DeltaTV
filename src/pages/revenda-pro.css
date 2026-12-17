@@ -1,0 +1,94 @@
+/* Revenda Pro no admin: mesmas cores e formas do painel Revenda Pro (v3.2).
+   Tudo fica preso a .rp / body.rp-open, para não mudar o resto do admin. */
+body.rp-open {
+  --rp-accent: #668ffb; --rp-accent-hover: #7d9fff; --rp-on: #0b1020; --rp-accent-soft: rgba(102, 143, 251, 0.14); --rp-accent-text: #9db8ff;
+  --rp-bg: #0a0f1d; --rp-surface: #111a2e; --rp-surface-2: #17223a; --rp-field: #0c1425;
+  --rp-line: rgba(255, 255, 255, 0.08); --rp-line-2: rgba(255, 255, 255, 0.14);
+  --rp-text: rgba(255, 255, 255, 0.94); --rp-text-2: rgba(255, 255, 255, 0.76); --rp-text-3: rgba(255, 255, 255, 0.58);
+  --rp-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+html[data-theme="light"] body.rp-open {
+  --rp-accent: #3d68f0; --rp-accent-hover: #3059d6; --rp-on: #fff; --rp-accent-soft: rgba(61, 104, 240, 0.09); --rp-accent-text: #2f55c9;
+  --rp-bg: #f6f7fa; --rp-surface: #fff; --rp-surface-2: #f2f4f8; --rp-field: #fff;
+  --rp-line: #e6e9f0; --rp-line-2: #d6dbe6;
+  --rp-text: #151a27; --rp-text-2: #4a5265; --rp-text-3: #6b7387;
+  --rp-shadow: 0 1px 2px rgba(21, 26, 39, 0.05);
+}
+/* As telas do admin já usam estas variáveis: basta trocá-las aqui. */
+body.rp-open :is(.rp, .modal, .toasts) {
+  --panel: var(--rp-surface); --panel2: var(--rp-surface-2); --line: var(--rp-line-2); --line-soft: var(--rp-line);
+  --text: var(--rp-text); --text-soft: var(--rp-text-2); --muted: var(--rp-text-3);
+  --brand: var(--rp-accent); --accent: var(--rp-accent); --brand-hi: var(--rp-accent-text); --brand-soft: var(--rp-accent-soft);
+  --r-card: 14px; --r-ctl: 10px;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+body.rp-open .content { background: var(--rp-bg); }
+.rp { color: var(--rp-text); max-width: 1360px; }
+.rp .icon, body.rp-open .modal .icon { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+.rp .rp-head { display: flex; align-items: center; gap: 14px; margin: 4px 0 18px; }
+.rp .rp-head img { width: 44px; height: 44px; }
+.rp .rp-head h2 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+.rp .rp-head p { margin: 2px 0 0; color: var(--rp-text-3); }
+
+/* Abas sublinhadas */
+.rp .tabs.rp-tabs { display: flex; flex-wrap: nowrap; gap: 22px; width: 100%; max-width: 100%; overflow-x: auto; padding: 0; margin: 0 0 18px; background: none; border: 0; border-bottom: 1px solid var(--rp-line); border-radius: 0; }
+.rp .rp-tabs .tab { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 12px 0 11px; font-size: 14px; font-weight: 600; color: var(--rp-text-3); background: none; border-radius: 0; box-shadow: inset 0 -2px 0 transparent; white-space: nowrap; }
+.rp .rp-tabs .tab:hover { color: var(--rp-text); }
+.rp .rp-tabs .tab.active { color: var(--rp-text); background: none; box-shadow: inset 0 -2px 0 var(--rp-accent); }
+.rp .rp-tabs .tab.active .icon { color: var(--rp-accent); }
+
+/* Cartões */
+.rp .card, .rp .table-wrap { background: var(--rp-surface); border: 1px solid var(--rp-line); border-radius: 14px; box-shadow: var(--rp-shadow); }
+.rp .rp-card { padding: 20px; margin-bottom: 18px; }
+.rp .rp-narrow { max-width: 620px; }
+.rp .rp-card > h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 16px; font-weight: 700; }
+.rp .rp-hero h3 { flex-wrap: wrap; font-size: 22px; font-weight: 800; }
+.rp h3 { font-weight: 700; }
+
+/* Números */
+.rp .rp-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin: 0 0 18px; }
+.rp .rp-stat { display: grid; align-content: start; gap: 6px; padding: 18px 20px; background: var(--rp-surface); border: 1px solid var(--rp-line); border-radius: 14px; box-shadow: var(--rp-shadow); }
+.rp .rp-stat span { font-size: 13px; font-weight: 500; color: var(--rp-text-2); }
+.rp .rp-stat b { font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.rp .rp-stat small { font-size: 12.5px; color: var(--rp-text-3); }
+
+/* Botões em pílula */
+body.rp-open :is(.rp, .modal) .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 16px; font-weight: 600; color: var(--rp-text); background: var(--rp-surface); border: 1px solid var(--rp-line-2); border-radius: 999px; box-shadow: none; }
+body.rp-open :is(.rp, .modal) .btn:hover:not(:disabled) { background: var(--rp-surface-2); border-color: var(--rp-line-2); }
+body.rp-open :is(.rp, .modal) .btn.primary { color: var(--rp-on); background: var(--rp-accent); border-color: var(--rp-accent); box-shadow: 0 6px 16px -8px var(--rp-accent); }
+body.rp-open :is(.rp, .modal) .btn.primary:hover:not(:disabled) { background: var(--rp-accent-hover); border-color: var(--rp-accent-hover); }
+body.rp-open :is(.rp, .modal) .btn.danger { color: #c4283a; background: rgba(196, 40, 58, 0.09); border-color: transparent; }
+html:not([data-theme="light"]) body.rp-open :is(.rp, .modal) .btn.danger { color: #ff8899; background: rgba(255, 136, 153, 0.12); }
+body.rp-open .rp td.actions .btn { min-height: 32px; padding: 0 12px; }
+
+/* Campos */
+body.rp-open :is(.rp, .modal) :is(input:not([type="checkbox"]), select, textarea) { min-height: 38px; color: var(--rp-text); background: var(--rp-field); border: 1px solid var(--rp-line-2); border-radius: 10px; }
+body.rp-open :is(.rp, .modal) :is(input, select, textarea):focus-visible { outline: 0; border-color: var(--rp-accent); box-shadow: 0 0 0 3px var(--rp-accent-soft); }
+.rp .rp-toolbar { align-items: center; }
+.rp .rp-search { display: flex; flex: 1 1 280px; align-items: center; gap: 10px; max-width: 420px; padding: 0 14px; background: var(--rp-field); border: 1px solid var(--rp-line-2); border-radius: 999px; }
+.rp .rp-search:focus-within { border-color: var(--rp-accent); box-shadow: 0 0 0 3px var(--rp-accent-soft); }
+.rp .rp-search .icon { color: var(--rp-text-3); }
+body.rp-open .rp .rp-search input { flex: 1; max-width: none; min-width: 0; border: 0; background: none; box-shadow: none; padding: 0; }
+.rp .rp-toolbar select { border-radius: 999px; }
+
+/* Tabelas e selos */
+.rp .table-wrap { margin-bottom: 14px; }
+.rp th { padding: 12px 16px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--rp-text-3); background: var(--rp-surface-2); }
+.rp th .table-sort { font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; }
+.rp td { padding: 13px 16px; }
+.rp tbody tr:hover td { background: color-mix(in srgb, var(--rp-surface-2) 55%, transparent); }
+.rp .badge::before { display: none; }
+.rp .badge { padding: 2px 10px; }
+
+body.rp-open .modal { background: var(--rp-surface); border-color: var(--rp-line); border-radius: 14px; }
+body.rp-open .modal header { background: var(--rp-surface); }
+
+@media (max-width: 700px) {
+  .rp .rp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .rp .rp-stat { padding: 14px; }
+  .rp .rp-stat b { font-size: 22px; }
+  .rp .rp-head h2 { font-size: 22px; }
+}
+/* O ícone acompanha a cor do texto do botão. */
+body.rp-open :is(.rp, .modal) .btn .icon { color: inherit; stroke: currentColor; }
