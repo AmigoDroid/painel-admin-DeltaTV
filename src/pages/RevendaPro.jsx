@@ -318,7 +318,7 @@ function SettingsForm({ base, isSuper, initial }) {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     price: (initial.priceCents / 100).toFixed(2).replace(".", ","), fee: (initial.masterFeeCents / 100).toFixed(2).replace(".", ","), trialDays: initial.trialDays,
-    trialClientLimit: initial.trialClientLimit, graceDays: initial.graceDays, supportContact: initial.supportContact,
+    minCredits: initial.minCredits ?? 1, trialClientLimit: initial.trialClientLimit, graceDays: initial.graceDays, supportContact: initial.supportContact,
   });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const [tiers, setTiers] = useState(() => tiersToForm(initial.priceTiers));
@@ -326,7 +326,7 @@ function SettingsForm({ base, isSuper, initial }) {
     event.preventDefault();
     setBusy(true);
     await run(() => api(`${base}/settings`, { method: "PUT", body: {
-      priceCents: toCents(form.price), masterFeeCents: toCents(form.fee), priceTiers: tiersFromForm(tiers, toCents), trialDays: Number(form.trialDays), trialClientLimit: Number(form.trialClientLimit),
+      priceCents: toCents(form.price), masterFeeCents: toCents(form.fee), priceTiers: tiersFromForm(tiers, toCents), trialDays: Number(form.trialDays), trialClientLimit: Number(form.trialClientLimit), minCredits: Number(form.minCredits),
       graceDays: Number(form.graceDays), supportContact: form.supportContact.trim(),
     } }), "Regras salvas.");
     setBusy(false);
@@ -339,6 +339,7 @@ function SettingsForm({ base, isSuper, initial }) {
         : "Preços e regras só da sua rede, separados da rede DeltaTV. Até você salvar, ela segue os valores mostrados."}</p>
       <Field label="Valor do crédito (R$)" hint="1 crédito = 1 mês de painel. Vale para todos que não têm preço combinado."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
       <TierEditor rows={tiers} onChange={setTiers} toCents={toCents} />
+      <Field label="Compra mínima de créditos" hint="Vale para toda a rede, em qualquer nível, na compra e no repasse de créditos. 1 = sem mínimo. Não vale para mensalidade nem renovação."><input type="number" min="1" max="1000" value={form.minCredits} onChange={set("minCredits")} required /></Field>
       <Field label="Mensalidade do Master principal (R$)" hint="Mantém o painel dele ativo. É paga à parte dos créditos."><input inputMode="decimal" value={form.fee} onChange={set("fee")} required /></Field>
       <Field label="Dias de teste grátis"><input type="number" min="1" max="30" value={form.trialDays} onChange={set("trialDays")} required /></Field>
       <Field label="Ativações no teste" hint="Limite de aparelhos e de clientes de quem está em teste."><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>
