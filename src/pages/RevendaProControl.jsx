@@ -54,7 +54,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
             <button type="button" className={`btn ${a.status === "active" ? "danger" : "primary"}`} onClick={() => setModal("status")}>{a.status === "active" ? "Bloquear" : "Reativar"}</button>
           </>}
           {can.money && <>
-            {isSuper && <button type="button" className="btn" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</button>}
+            <button type="button" className="btn" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</button>
             <button type="button" className="btn" onClick={() => setModal("credits")}>Injetar créditos</button>
             <button type="button" className="btn" onClick={() => setModal("months")}>Liberar meses</button>
             <button type="button" className="btn" onClick={() => setModal("expiry")}>Alterar vencimento</button>

@@ -52,8 +52,8 @@ export function adminPageAllowed(page, user) {
   if (page === "finance-networks") return user?.role === "superadmin";
   if (page === "network-finance" && user?.role === "admin") return Boolean(user.delegatedPermissions?.includes("network:billing:read") || user.delegatedPermissions?.includes("network:gateways:read"));
   if (user?.role === "superadmin") return true;
-  // Revenda Pro tem API própria e isolada por rede (/admin/workspace/revenda-pro).
-  if (page === "revendapro") return user?.role === "admin" && Boolean(user.delegatedPermissions?.includes("network:resellers:read"));
+  // Revenda Pro tem API própria e isolada por rede (/admin/workspace/revenda-pro): todo Admin tem a sua.
+  if (page === "revendapro") return user?.role === "admin";
   // O menu é espelhado, mas TODA página de Admin usa somente /admin/workspace.
   // Não confundir permissão com liberação de rotas globais da DeltaTV.
   if (user?.role === "admin") {

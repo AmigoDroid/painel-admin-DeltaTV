@@ -16,12 +16,10 @@ const brand = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w
 export default function RevendaPro() {
   const user = getAuth()?.user;
   const isSuper = user?.role === "superadmin";
-  const canCreate = isSuper || Boolean(user?.delegatedPermissions?.includes("network:resellers:write"));
   const base = isSuper ? "/admin/revenda-pro" : "/admin/workspace/revenda-pro";
   const [tab, setTab] = useState("accounts");
   const [open, setOpen] = useState(null);
-  const has = (permission) => isSuper || Boolean(user?.delegatedPermissions?.includes(permission));
-  // Recebimento e confirmação de dinheiro: só o titular da rede (o servidor confere de novo).
+  // Cada Admin tem a própria rede e, nela, todas as funções. Dinheiro e senha: nunca por impersonação (o servidor confere).
   const owner = !getAuth()?.impersonation;
   // O visual do Revenda Pro também vale para as janelas e avisos abertos a partir desta tela.
   useEffect(() => {
@@ -30,18 +28,14 @@ export default function RevendaPro() {
   }, []);
   const tabs = [
     ["accounts", "Contas", true, "users"],
-    ["tickets", "Chamados", has("network:resellers:read"), "ticket"],
-    ["network", "Convite e recebimento", has("network:resellers:read"), "link"],
-    ["orders", "Pagamentos", has("network:billing:read"), "qr-code"],
-    ["finance", "Balanço", has("network:billing:read"), "wallet"],
-    ["legacy", "Revendas antigas", owner && has("network:resellers:write"), "refresh-cw"],
-    ["settings", "Configurações", isSuper, "settings"],
+    ["tickets", "Chamados", true, "ticket"],
+    ["network", "Convite e recebimento", true, "link"],
+    ["orders", "Pagamentos", true, "qr-code"],
+    ["finance", "Balanço", true, "wallet"],
+    ["legacy", "Revendas antigas", owner, "refresh-cw"],
+    ["settings", "Configurações", true, "settings"],
   ].filter(([, , visible]) => visible);
-  const can = {
-    manage: has("network:resellers:write"),
-    money: owner && has("network:billing:write"),
-    sensitive: owner && has("network:resellers:write"),
-  };
+  const can = { manage: true, money: owner, sensitive: owner };
   return (
     <div className="rp">
       <Sprite />
@@ -56,24 +50,24 @@ export default function RevendaPro() {
       </div>
       {tab === "accounts" && (open
         ? <AccountPanel base={base} id={open} isSuper={isSuper} can={can} onBack={() => setOpen(null)} />
-        : <Accounts base={base} isSuper={isSuper} canCreate={canCreate} onOpen={setOpen} />)}
+        : <Accounts base={base} isSuper={isSuper} owner={owner} onOpen={setOpen} />)}
       {tab === "tickets" && <Tickets base={base} canManage={can.manage} onOpenAccount={(id) => { setOpen(id); setTab("accounts"); }} />}
       {tab === "finance" && <Finance base={base} isSuper={isSuper} />}
       {tab === "legacy" && <Legacy base={base} />}
-      {tab === "network" && <Network base={base} isSuper={isSuper} canInvite={has("network:resellers:write")} canPay={owner && has("network:gateways:write")} />}
-      {tab === "orders" && <Orders base={base} canDecide={owner && has("network:billing:write")} />}
-      {tab === "settings" && <Settings />}
+      {tab === "network" && <Network base={base} isSuper={isSuper} canPay={owner} />}
+      {tab === "orders" && <Orders base={base} canDecide={owner} />}
+      {tab === "settings" && <Settings base={base} isSuper={isSuper} />}
     </div>
   );
 }
 
-function Network({ base, isSuper, canInvite, canPay }) {
+function Network({ base, isSuper, canPay }) {
   const loaded = useLoad(() => api(`${base}/network`), [base]);
   if (loaded.error) return <LoadError error={loaded.error} onRetry={loaded.reload} />;
   if (!loaded.data) return <p className="muted">Carregando…</p>;
   return (
     <>
-      <InviteCard base={base} network={loaded.data} canInvite={canInvite} reload={loaded.reload} />
+      <InviteCard base={base} network={loaded.data} canInvite reload={loaded.reload} />
       <PaymentForm key={loaded.data.payment.method || "none"} base={base} isSuper={isSuper} network={loaded.data} canPay={canPay} reload={loaded.reload} />
     </>
   );
@@ -242,7 +236,7 @@ function Orders({ base, canDecide }) {
 }
 
 
-function Accounts({ base, isSuper, canCreate, onOpen }) {
+function Accounts({ base, isSuper, owner, onOpen }) {
   const list = useList(`${base}/accounts`);
   const { filter } = list;
   const [q, setQ] = useState("");
@@ -264,7 +258,7 @@ function Accounts({ base, isSuper, canCreate, onOpen }) {
           <option value="master">Podem criar revendas</option>
           <option value="reseller">Criação bloqueada</option>
         </select>
-        {canCreate && <button type="button" className="btn primary" onClick={() => setCreating(true)}><Icon name="user-plus" />Criar Master</button>}
+        <button type="button" className="btn primary" onClick={() => setCreating(true)}><Icon name="user-plus" />Criar Master</button>
       </div>
       <Table>
         <thead><tr><th>Conta</th><th>Tipo</th><th>Situação</th><th>Vence em</th><th>Créditos</th><th>Clientes</th><th>Aparelhos</th><th>Ações</th></tr></thead>
@@ -285,15 +279,15 @@ function Accounts({ base, isSuper, canCreate, onOpen }) {
       </Table>
       <Empty loading={list.loading} error={list.error} count={list.data.length} />
       <Pager meta={list.meta} onPage={list.setPage} />
-      {creating && <NewMaster base={base} isSuper={isSuper} onClose={() => setCreating(false)} onDone={() => { setCreating(false); list.reload(); }} />}
+      {creating && <NewMaster base={base} canGrant={isSuper || owner} onClose={() => setCreating(false)} onDone={() => { setCreating(false); list.reload(); }} />}
     </>
   );
 }
 
-function NewMaster({ base, isSuper, onClose, onDone }) {
+function NewMaster({ base, canGrant, onClose, onDone }) {
   const [form, setForm] = useState({ name: "", email: "", password: "", phone: "", months: "1" });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
-  const months = isSuper ? Number(form.months) : 0;
+  const months = canGrant ? Number(form.months) : 0;
   const valid = form.name.trim().length >= 2 && form.email.includes("@") && form.password.length >= 12 &&
     (!form.phone.trim() || form.phone.trim().length >= 8) && Number.isInteger(months) && months >= 0 && months <= 36;
   return (
@@ -305,21 +299,21 @@ function NewMaster({ base, isSuper, onClose, onDone }) {
       <Field label="E-mail de acesso" hint="Precisa ser um e-mail que ainda não tem conta."><input type="email" value={form.email} onChange={set("email")} required /></Field>
       <Field label="Senha (mínimo 12 caracteres)"><PasswordInput value={form.password} onChange={set("password")} autoComplete="new-password" minLength={12} required /></Field>
       <Field label="WhatsApp (opcional)"><input value={form.phone} onChange={set("phone")} maxLength={40} /></Field>
-      {isSuper
+      {canGrant
         ? <Field label="Meses liberados" hint="0 cria em teste grátis. Para o Master já criar revendas, libere pelo menos 1 mês."><input type="number" min="0" max="36" value={form.months} onChange={set("months")} /></Field>
         : <p className="muted">A conta começa em teste grátis. Para liberar meses, abra a conta depois de criar.</p>}
     </FormModal>
   );
 }
 
-function Settings() {
-  const loaded = useLoad(() => api("/admin/revenda-pro/settings"), []);
+function Settings({ base, isSuper }) {
+  const loaded = useLoad(() => api(`${base}/settings`), [base]);
   if (loaded.error) return <LoadError error={loaded.error} onRetry={loaded.reload} />;
   if (!loaded.data) return <p className="muted">Carregando…</p>;
-  return <SettingsForm initial={loaded.data} />;
+  return <SettingsForm base={base} isSuper={isSuper} initial={loaded.data} />;
 }
 
-function SettingsForm({ initial }) {
+function SettingsForm({ base, isSuper, initial }) {
   const run = useAction();
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
@@ -331,7 +325,7 @@ function SettingsForm({ initial }) {
   const save = async (event) => {
     event.preventDefault();
     setBusy(true);
-    await run(() => api("/admin/revenda-pro/settings", { method: "PUT", body: {
+    await run(() => api(`${base}/settings`, { method: "PUT", body: {
       priceCents: toCents(form.price), masterFeeCents: toCents(form.fee), priceTiers: tiersFromForm(tiers, toCents), trialDays: Number(form.trialDays), trialClientLimit: Number(form.trialClientLimit),
       graceDays: Number(form.graceDays), supportContact: form.supportContact.trim(),
     } }), "Regras salvas.");
@@ -339,12 +333,15 @@ function SettingsForm({ initial }) {
   };
   return (
     <form className="card rp-card rp-narrow" onSubmit={save}>
-      <h3><Icon name="settings" />Regras do serviço</h3>
+      <h3><Icon name="settings" />{isSuper ? "Regras da rede DeltaTV" : "Regras da sua rede"}</h3>
+      <p className="muted">{isSuper
+        ? "Valem para a rede DeltaTV e para as redes de Admin que ainda não salvaram as próprias."
+        : "Preços e regras só da sua rede, separados da rede DeltaTV. Até você salvar, ela segue os valores mostrados."}</p>
       <Field label="Valor do crédito (R$)" hint="1 crédito = 1 mês de painel. Vale para todos que não têm preço combinado."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
       <TierEditor rows={tiers} onChange={setTiers} toCents={toCents} />
       <Field label="Mensalidade do Master principal (R$)" hint="Mantém o painel dele ativo. É paga à parte dos créditos."><input inputMode="decimal" value={form.fee} onChange={set("fee")} required /></Field>
       <Field label="Dias de teste grátis"><input type="number" min="1" max="30" value={form.trialDays} onChange={set("trialDays")} required /></Field>
-      <Field label="Ativações no teste" hint="Limite de aparelhos e de clientes de quem está em teste. Vale para todas as redes."><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>
+      <Field label="Ativações no teste" hint="Limite de aparelhos e de clientes de quem está em teste."><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>
       <Field label="Dias de carência depois de vencer"><input type="number" min="0" max="27" value={form.graceDays} onChange={set("graceDays")} required /></Field>
       <Field label="Contato do suporte" hint="Aparece na ajuda do painel Revenda Pro (WhatsApp, e-mail ou link)."><input value={form.supportContact} onChange={set("supportContact")} maxLength={200} /></Field>
       <div className="actions"><button className="btn primary" disabled={busy || !tiersValid(tiers, toCents)}>{busy ? "Salvando…" : "Salvar"}</button></div>
