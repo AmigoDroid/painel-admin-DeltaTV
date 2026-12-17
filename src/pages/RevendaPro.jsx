@@ -272,7 +272,7 @@ function Accounts({ base, isSuper, canCreate, onOpen }) {
               <td>{a.role === "master" ? "Master" : "Revenda"}{a.parentName && <div className="muted">de {a.parentName}</div>}</td>
               <td><State account={a} /></td>
               <td>{fmtDateTime(a.endsAt)}</td>
-              <td>{a.credits}</td>
+              <td>{a.credits}{a.customPriceCents != null && <div className="muted">combinado {brl(a.customPriceCents)}</div>}</td>
               <td>{a.clients}{a.clientLimit != null && `/${a.clientLimit}`}</td>
               <td>{a.devices}</td>
               <td className="actions"><button type="button" className="btn" onClick={() => onOpen(a.id)}>Gerenciar</button></td>
@@ -336,7 +336,7 @@ function SettingsForm({ initial }) {
   return (
     <form className="card rp-card rp-narrow" onSubmit={save}>
       <h3><Icon name="settings" />Regras do serviço</h3>
-      <Field label="Preço do painel por mês (R$)" hint="Mesmo valor para Master, revenda e sub-revenda."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
+      <Field label="Valor do crédito (R$)" hint="1 crédito = 1 mês de painel. Vale para todos que não têm preço combinado."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
       <Field label="Dias de teste grátis"><input type="number" min="1" max="30" value={form.trialDays} onChange={set("trialDays")} required /></Field>
       <Field label="Ativações no teste" hint="Limite de aparelhos e de clientes de quem está em teste. Vale para todas as redes."><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>
       <Field label="Dias de carência depois de vencer"><input type="number" min="0" max="27" value={form.graceDays} onChange={set("graceDays")} required /></Field>

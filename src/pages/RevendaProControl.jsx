@@ -1,7 +1,7 @@
 /** Revenda Pro — controle: ficha da conta, balanço financeiro e migração das revendas do painel antigo. */
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDate, fmtDateTime, useAction, useDebounced, useList, useLoad, useUi } from "../ui.jsx";
+import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDate, fmtDateTime, useAction, useDebounced, useList, useLoad, useUi, toCents } from "../ui.jsx";
 import { FormModal, State, Stat, Stats, brl } from "./RevendaProShared.jsx";
 
 const ROLE = { master: "Master", reseller: "Revenda" };
@@ -55,6 +55,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
             <button type="button" className={`btn ${a.status === "active" ? "danger" : "primary"}`} onClick={() => setModal("status")}>{a.status === "active" ? "Bloquear" : "Reativar"}</button>
           </>}
           {can.money && <>
+            {isSuper && <button type="button" className="btn" onClick={() => setModal("price")}>Valor do crédito</button>}
             <button type="button" className="btn" onClick={() => setModal("credits")}>Créditos</button>
             <button type="button" className="btn" onClick={() => setModal("months")}>Liberar meses</button>
             <button type="button" className="btn" onClick={() => setModal("expiry")}>Alterar vencimento</button>
@@ -67,6 +68,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       </div>
       <Stats>
         <Stat label="Créditos" value={a.credits} />
+        <Stat label="Valor do crédito" value={brl(a.priceCents)} hint={a.customPriceCents != null ? "Preço combinado" : "Padrão do painel"} />
         <Stat label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
         <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
         <Stat label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
@@ -104,6 +106,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       {modal === "move" && <Move account={a} base={base} isSuper={isSuper} onClose={() => setModal(null)} onDone={done} />}
       {modal === "migrate" && <Migrate account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "status" && <Status account={a} base={base} below={children.length} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "price" && <Price account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "credits" && <Credits account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "months" && <Months account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "expiry" && <Expiry account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
@@ -265,6 +268,22 @@ function Status({ base, account, below, ...modal }) {
         </label>
       )}
       <Field label={block ? "Motivo" : "Motivo (opcional)"}><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
+    </FormModal>
+  );
+}
+
+function Price({ base, account, ...modal }) {
+  const [value, setValue] = useState(account.customPriceCents != null ? (account.customPriceCents / 100).toFixed(2).replace(".", ",") : "");
+  const empty = !value.trim();
+  const cents = empty ? null : toCents(value);
+  return (
+    <FormModal title={`Valor do crédito · ${account.name}`} submitLabel="Salvar" success={empty ? "Voltou ao valor padrão." : "Preço combinado salvo."} {...modal}
+      valid={empty || (cents >= 100 && cents <= 1_000_000)}
+      onSubmit={() => api(`${base}/accounts/${account.id}/price`, { method: "PUT", body: { priceCents: cents } })}>
+      <Field label="Preço combinado (R$)" hint="Deixe em branco para usar o valor padrão do painel. Mínimo R$ 1,00.">
+        <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Padrão do painel" />
+      </Field>
+      <p className="muted">É o que esta conta paga por crédito (ou por mês) a quem está acima dela. Pedidos já gerados mantêm o valor antigo.</p>
     </FormModal>
   );
 }
