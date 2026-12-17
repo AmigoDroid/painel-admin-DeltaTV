@@ -5,7 +5,8 @@
 import { useEffect, useState } from "react";
 import { api, getAuth } from "../api.js";
 import { AccountPanel, Finance, Legacy } from "./RevendaProControl.jsx";
-import { Card, FormModal, State, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
+import { Tickets } from "./RevendaProTickets.jsx";
+import { Card, FormModal, LEVEL_NAME, State, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
 import { Icon, Sprite } from "./RevendaProIcons.jsx";
 import "./revenda-pro.css";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDateTime, toCents, useAction, useDebounced, useList, useLoad, useUi } from "../ui.jsx";
@@ -29,6 +30,7 @@ export default function RevendaPro() {
   }, []);
   const tabs = [
     ["accounts", "Contas", true, "users"],
+    ["tickets", "Chamados", has("network:resellers:read"), "ticket"],
     ["network", "Convite e recebimento", has("network:resellers:read"), "link"],
     ["orders", "Pagamentos", has("network:billing:read"), "qr-code"],
     ["finance", "Balanço", has("network:billing:read"), "wallet"],
@@ -55,6 +57,7 @@ export default function RevendaPro() {
       {tab === "accounts" && (open
         ? <AccountPanel base={base} id={open} isSuper={isSuper} can={can} onBack={() => setOpen(null)} />
         : <Accounts base={base} isSuper={isSuper} canCreate={canCreate} onOpen={setOpen} />)}
+      {tab === "tickets" && <Tickets base={base} canManage={can.manage} onOpenAccount={(id) => { setOpen(id); setTab("accounts"); }} />}
       {tab === "finance" && <Finance base={base} isSuper={isSuper} />}
       {tab === "legacy" && <Legacy base={base} />}
       {tab === "network" && <Network base={base} isSuper={isSuper} canInvite={has("network:resellers:write")} canPay={owner && has("network:gateways:write")} />}
@@ -258,8 +261,8 @@ function Accounts({ base, isSuper, canCreate, onOpen }) {
         <label className="rp-search"><Icon name="search" /><input placeholder="Buscar por nome ou e-mail" aria-label="Buscar conta" value={q} onChange={(e) => setQ(e.target.value)} /></label>
         <select aria-label="Tipo de conta" value={role} onChange={(e) => setRole(e.target.value)}>
           <option value="">Todas as contas</option>
-          <option value="master">Masters</option>
-          <option value="reseller">Revendas</option>
+          <option value="master">Podem criar revendas</option>
+          <option value="reseller">Criação bloqueada</option>
         </select>
         {canCreate && <button type="button" className="btn primary" onClick={() => setCreating(true)}><Icon name="user-plus" />Criar Master</button>}
       </div>
@@ -269,7 +272,7 @@ function Accounts({ base, isSuper, canCreate, onOpen }) {
           {list.data.map((a) => (
             <tr key={a.id}>
               <td>{a.name}<div className="muted">{a.email}</div></td>
-              <td>{a.role === "master" ? "Master" : "Revenda"}{a.parentName && <div className="muted">de {a.parentName}</div>}</td>
+              <td>{LEVEL_NAME[a.level]}{a.parentName && <div className="muted">de {a.parentName}</div>}{a.role !== "master" && <div className="muted">criação bloqueada</div>}</td>
               <td><State account={a} /></td>
               <td>{fmtDateTime(a.endsAt)}</td>
               <td>{a.credits}{a.customPriceCents != null && <div className="muted">crédito a {brl(a.customPriceCents)}</div>}{a.customPriceTiers && <div className="muted">faixas próprias</div>}{a.customFeeCents != null && <div className="muted">mensalidade {brl(a.customFeeCents)}</div>}</td>

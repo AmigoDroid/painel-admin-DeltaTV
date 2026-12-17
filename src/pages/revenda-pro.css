@@ -100,3 +100,4 @@ body.rp-open :is(.rp, .modal) .btn .icon { color: inherit; stroke: currentColor;
 :is(.rp, body.rp-open .modal) .rp-tier label { display: grid; gap: 4px; flex: 1 1 110px; }
 :is(.rp, body.rp-open .modal) .rp-tier input { width: 100%; }
 :is(.rp, body.rp-open .modal) .rp-tier > span { flex: 1 1 120px; padding-bottom: 10px; }
+body.rp-open :is(.rp, .modal) textarea { width: 100%; box-sizing: border-box; padding: 10px; font: inherit; resize: vertical; }

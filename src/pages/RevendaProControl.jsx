@@ -2,9 +2,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDate, fmtDateTime, useAction, useDebounced, useList, useLoad, useUi, toCents } from "../ui.jsx";
-import { FormModal, State, Stat, Stats, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
+import { FormModal, LEVEL_NAME, State, Stat, Stats, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
 
-const ROLE = { master: "Master", reseller: "Revenda" };
 const KIND = { topup: "Compra", panel_renewal: "Renovação de painel", transfer_in: "Recebidos", transfer_out: "Repassados", adjust: "Ajuste do admin" };
 const METHOD = { pix_key: "Chave Pix", mercadopago: "Mercado Pago", infinitepay: "InfinitePay", platform: "Pix da plataforma" };
 
@@ -29,8 +28,8 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
   };
   const toggleRole = () => {
     const role = a.role === "master" ? "reseller" : "master";
-    ask({ title: role === "master" ? "Tornar Master" : "Rebaixar para revenda",
-      message: role === "master" ? `${a.name} passa a comprar créditos e criar as próprias revendas.` : `${a.name} deixa de criar revendas e de comprar créditos.`,
+    ask({ title: role === "master" ? "Permitir criar revendas" : "Bloquear criação de revendas",
+      message: role === "master" ? `${a.name} volta a comprar créditos e criar as próprias revendas.` : `${a.name} deixa de criar revendas e de comprar créditos.`,
       confirmLabel: "Confirmar" }, () => post("role", { role }, "Tipo da conta alterado."));
   };
   const deviceAction = (device, action) => ask({
@@ -44,19 +43,19 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       <div className="card rp-card rp-hero">
         <h3>{a.name} <State account={a} /></h3>
         <p className="muted">
-          {ROLE[a.role]} · {a.email}{a.phone && ` · ${a.phone}`}{a.parent && ` · abaixo de ${a.parent.name}`} · vence em {fmtDateTime(a.endsAt)}
+          {LEVEL_NAME[a.level]} · {a.email}{a.phone && ` · ${a.phone}`}{a.parent && ` · abaixo de ${a.parent.name}`} · vence em {fmtDateTime(a.endsAt)}
         </p>
         <div className="actions left">
           {can.manage && <>
             <button type="button" className="btn" onClick={() => setModal("edit")}>Editar cadastro</button>
-            <button type="button" className="btn" onClick={toggleRole}>{a.role === "master" ? "Rebaixar para revenda" : "Tornar Master"}</button>
+            <button type="button" className="btn" onClick={toggleRole}>{a.role === "master" ? "Bloquear criação de revendas" : "Permitir criar revendas"}</button>
             <button type="button" className="btn" onClick={() => setModal("move")}>Mover na rede</button>
             <button type="button" className="btn" onClick={() => setModal("migrate")}>Migrar clientes</button>
             <button type="button" className={`btn ${a.status === "active" ? "danger" : "primary"}`} onClick={() => setModal("status")}>{a.status === "active" ? "Bloquear" : "Reativar"}</button>
           </>}
           {can.money && <>
             {isSuper && <button type="button" className="btn" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</button>}
-            <button type="button" className="btn" onClick={() => setModal("credits")}>Créditos</button>
+            <button type="button" className="btn" onClick={() => setModal("credits")}>Injetar créditos</button>
             <button type="button" className="btn" onClick={() => setModal("months")}>Liberar meses</button>
             <button type="button" className="btn" onClick={() => setModal("expiry")}>Alterar vencimento</button>
           </>}
@@ -87,8 +86,8 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
           <button type="button" className="btn danger" onClick={() => deviceAction(d, "revoke")}>Remover</button>
         </span>,
       ])} />}
-      {view === "network" && <Simple head={["Conta", "Tipo", "Vence em", "Situação"]} empty="Nenhuma revenda abaixo desta conta." rows={children.map((c) => [
-        <span key="n">{c.name}<div className="muted">{c.email}</div></span>, ROLE[c.role], fmtDate(c.endsAt), <Badge key="s" status={c.status} />,
+      {view === "network" && <Simple head={["Conta", "Criar revendas", "Vence em", "Situação"]} empty="Nenhuma revenda abaixo desta conta." rows={children.map((c) => [
+        <span key="n">{c.name}<div className="muted">{c.email}</div></span>, c.role === "master" ? "Liberada" : "Bloqueada", fmtDate(c.endsAt), <Badge key="s" status={c.status} />,
       ])} />}
       {view === "dns" && <>
         <Simple head={["DNS", "Endereço", "Situação"]} empty="Nenhum DNS." rows={providers.map((p) => [p.name, p.baseUrl, <Badge key="s" status={p.status} />])} />

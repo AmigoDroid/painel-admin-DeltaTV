@@ -17,6 +17,9 @@ export const Card = ({ icon, title, children, narrow }) => (
   </section>
 );
 
+/** Degrau na escada: 0 = topo da rede, 1 = logo abaixo, 2 = daí para baixo. */
+export const LEVEL_NAME = ["Revenda Master", "Revenda", "Sub-revenda"];
+
 export const brl = (cents) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 const STATE = { trial: ["Teste grátis", "info"], active: ["Ativa", "ok"], grace: ["Vencida (na carência)", "warn"], disabled: ["Desativada", "bad"] };
