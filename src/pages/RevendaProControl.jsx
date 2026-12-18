@@ -69,7 +69,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
         <Stat label="Créditos" value={a.credits} />
         <Stat label="Valor do crédito" value={brl(a.priceCents)} hint={[a.customPriceCents != null || a.customPriceTiers ? "Combinado" : "Padrão do painel", ...(a.priceTiers ?? []).map((t) => `${t.min}+: ${brl(t.priceCents)}`)].join(" · ")} />
         <Stat label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
-        {a.isTop && <Stat label="Mensalidade" value={brl(a.monthlyFeeCents)} hint={`${a.customFeeCents != null ? "Combinada" : "Padrão"} · já pagou ${brl(finance.feesPaidCents)}`} />}
+        <Stat label="Mensalidade" value={brl(a.monthlyFeeCents)} hint={`${a.customFeeCents != null ? "Combinada" : "Padrão"} · já pagou ${brl(finance.feesPaidCents)}`} />}
         <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
         <Stat label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
       </Stats>
@@ -283,11 +283,11 @@ function Price({ base, account, ...modal }) {
   return (
     <FormModal title={`Valores combinados · ${account.name}`} submitLabel="Salvar" success="Valores salvos." {...modal} valid={ok(value) && ok(fee) && tiersValid(tiers, toCents)}
       onSubmit={() => api(`${base}/accounts/${account.id}/price`, { method: "PUT", body: {
-        priceCents: cents(value), ...(account.isTop ? { feeCents: cents(fee) } : {}), ...(master ? { priceTiers: tiers.length ? tiersFromForm(tiers, toCents) : null } : {}),
+        priceCents: cents(value), feeCents: cents(fee), ...(master ? { priceTiers: tiers.length ? tiersFromForm(tiers, toCents) : null } : {}),
       } })}>
-      {account.isTop && <Field label="Mensalidade do painel (R$)" hint="Em branco usa o padrão.">
+      <Field label="Mensalidade do painel (R$)" hint="O que esta conta paga a quem está acima para renovar o painel. Em branco usa o padrão.">
         <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="Padrão do painel" />
-      </Field>}
+      </Field>
       <Field label="Valor do crédito (R$)" hint="Em branco usa o padrão. Mínimo R$ 1,00.">
         <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Padrão do painel" />
       </Field>

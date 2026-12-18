@@ -340,10 +340,10 @@ function SettingsForm({ base, isSuper, initial }) {
       <p className="muted">{isSuper
         ? "Valem para a rede DeltaTV e para as redes de Admin que ainda não salvaram as próprias."
         : "Preços e regras só da sua rede, separados da rede DeltaTV. Até você salvar, ela segue os valores mostrados."}</p>
-      <Field label="Valor do crédito (R$)" hint="1 crédito = 1 mês de painel. Vale para todos que não têm preço combinado."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
+      <Field label="Valor do crédito (R$)" hint="Quanto uma revenda paga por 1 crédito de quem está acima. 1 crédito = 1 mês do painel de uma revenda abaixo dela."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
       <TierEditor rows={tiers} onChange={setTiers} toCents={toCents} />
       <Field label="Compra mínima de créditos" hint="Vale para toda a rede, em qualquer nível, na compra e no repasse de créditos. 1 = sem mínimo. Não vale para mensalidade nem renovação."><input type="number" min="1" max="1000" value={form.minCredits} onChange={set("minCredits")} required /></Field>
-      <Field label="Mensalidade do Master principal (R$)" hint="Mantém o painel dele ativo. É paga à parte dos créditos."><input inputMode="decimal" value={form.fee} onChange={set("fee")} required /></Field>
+      <Field label="Mensalidade do painel (R$)" hint="Valor que toda revenda paga a quem está acima para manter o próprio painel (o Master principal paga a você). Os créditos têm outro valor."><input inputMode="decimal" value={form.fee} onChange={set("fee")} required /></Field>
       <Field label="Dias de teste grátis"><input type="number" min="1" max="30" value={form.trialDays} onChange={set("trialDays")} required /></Field>
       <Field label="Ativações no teste" hint="Limite de aparelhos e de clientes de quem está em teste."><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>
       <Field label="Dias de carência depois de vencer"><input type="number" min="0" max="27" value={form.graceDays} onChange={set("graceDays")} required /></Field>
