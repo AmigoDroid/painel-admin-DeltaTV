@@ -58,7 +58,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
             <button type="button" className={`btn ${a.status === "active" ? "danger" : "primary"}`} onClick={() => setModal("status")}>{a.status === "active" ? "Bloquear" : "Reativar"}</button>
           </>}
           {can.money && <>
-            {isSuper && a.isTop && a.role === "master" && <button type="button" className={`btn ${a.houseAccount ? "primary" : ""}`} onClick={toggleHouse}>{a.houseAccount ? "✓ Minha conta (desmarcar)" : "Marcar como minha conta"}</button>}
+            {a.isTop && a.role === "master" && <button type="button" className={`btn ${a.houseAccount ? "primary" : ""}`} onClick={toggleHouse}>{a.houseAccount ? "✓ Minha conta (desmarcar)" : "Marcar como minha conta"}</button>}
             <button type="button" className="btn" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</button>
             <button type="button" className="btn" onClick={() => setModal("credits")}>Injetar créditos</button>
             <button type="button" className="btn" onClick={() => setModal("months")}>Liberar meses</button>
