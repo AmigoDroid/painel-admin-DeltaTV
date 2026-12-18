@@ -19,6 +19,7 @@ import {
 import PartnerPicker from "../PartnerPicker.jsx";
 import DataTable from "../../shared/DataTable.jsx";
 import TvMessages from "../TvMessages.jsx";
+import BroadcastAll from "./BroadcastAll.jsx";
 import "./superadmin.css";
 const BASE = "/admin/control";
 const permissionLabel = (value) => {
@@ -68,6 +69,7 @@ const TABS = [
   ["sessions", "Sessões"],
   ["roles", "Papéis e permissões"],
   ["messages", "Avisos para TVs"],
+  ["broadcast", "Comunicado geral"],
   ["settings", "Configurações"],
   ["backup", "Backup e importação"],
 ];
@@ -1694,6 +1696,7 @@ export default function Superadmin() {
     sessions: Sessions,
     roles: Roles,
     messages: TvMessages,
+    broadcast: BroadcastAll,
     settings: Settings,
     backup: Backup,
   }[tab];
