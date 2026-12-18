@@ -32,6 +32,10 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       message: role === "master" ? `${a.name} volta a comprar créditos e criar as próprias revendas.` : `${a.name} deixa de criar revendas e de comprar créditos.`,
       confirmLabel: "Confirmar" }, () => post("role", { role }, "Tipo da conta alterado."));
   };
+  const toggleHouse = () => ask(a.houseAccount
+    ? { title: "Desmarcar como minha conta", message: `${a.name} volta a pagar a mensalidade e a comprar créditos. Ganha 30 dias para acertar.`, confirmLabel: "Desmarcar" }
+    : { title: "Marcar como minha conta", message: `${a.name} fica sem mensalidade e sem créditos (renova e cria revendas de graça), com o painel sempre ativo. As revendas abaixo dela pagam pelos meios de pagamento da DeltaTV.`, confirmLabel: "Marcar como minha" },
+  () => run(() => api(`${base}/accounts/${id}/house`, { method: "PUT", body: { enabled: !a.houseAccount } }), a.houseAccount ? "Conta desmarcada." : "Conta marcada como sua."));
   const deviceAction = (device, action) => ask({
     title: { block: "Bloquear aparelho", unblock: "Desbloquear aparelho", revoke: "Remover aparelho" }[action], message: device.mac,
     reason: action === "unblock" ? undefined : "required", danger: action !== "unblock", confirmLabel: "Confirmar",
@@ -41,7 +45,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
     <>
       <div><button type="button" className="btn" onClick={onBack}>← Todas as contas</button></div>
       <div className="card rp-card rp-hero">
-        <h3>{a.name} <State account={a} /></h3>
+        <h3>{a.name} <State account={a} />{a.houseAccount && <> <Badge tone="ok">Minha conta</Badge></>}</h3>
         <p className="muted">
           {LEVEL_NAME[a.level]} · {a.email}{a.phone && ` · ${a.phone}`}{a.parent && ` · abaixo de ${a.parent.name}`} · vence em {fmtDateTime(a.endsAt)}
         </p>
@@ -54,6 +58,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
             <button type="button" className={`btn ${a.status === "active" ? "danger" : "primary"}`} onClick={() => setModal("status")}>{a.status === "active" ? "Bloquear" : "Reativar"}</button>
           </>}
           {can.money && <>
+            {isSuper && a.isTop && a.role === "master" && <button type="button" className={`btn ${a.houseAccount ? "primary" : ""}`} onClick={toggleHouse}>{a.houseAccount ? "✓ Minha conta (desmarcar)" : "Marcar como minha conta"}</button>}
             <button type="button" className="btn" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</button>
             <button type="button" className="btn" onClick={() => setModal("credits")}>Injetar créditos</button>
             <button type="button" className="btn" onClick={() => setModal("months")}>Liberar meses</button>
@@ -69,7 +74,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
         <Stat label="Créditos" value={a.credits} />
         <Stat label="Valor do crédito" value={brl(a.priceCents)} hint={[a.customPriceCents != null || a.customPriceTiers ? "Combinado" : "Padrão do painel", ...(a.priceTiers ?? []).map((t) => `${t.min}+: ${brl(t.priceCents)}`)].join(" · ")} />
         <Stat label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
-        <Stat label="Mensalidade" value={brl(a.monthlyFeeCents)} hint={`${a.customFeeCents != null ? "Combinada" : "Padrão"} · já pagou ${brl(finance.feesPaidCents)}`} />}
+        <Stat label="Mensalidade" value={a.houseAccount ? "Isenta" : brl(a.monthlyFeeCents)} hint={a.houseAccount ? "Conta própria" : `${a.customFeeCents != null ? "Combinada" : "Padrão"} · já pagou ${brl(finance.feesPaidCents)}`} />
         <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
         <Stat label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
       </Stats>
