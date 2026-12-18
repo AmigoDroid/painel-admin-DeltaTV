@@ -44,7 +44,9 @@ function MigrateFrom({ base, partner, onBack }) {
   const [targetId, setTargetId] = useState("");
   const [preview, setPreview] = useState(null);
   const [confirm, setConfirm] = useState(false);
-  const targets = useLoad(() => api(`${base}/accounts`, { query: { pageSize: 100 } }), [base]);
+  const [tq, setTq] = useState("");
+  const dtq = useDebounced(tq);
+  const targets = useLoad(() => api(`${base}/accounts`, { query: { pageSize: 100, q: dtq || undefined } }), [base, dtq]);
   const devices = useLoad(() => api(`${base}/partner-source/${partner.id}/devices`, { query: { q: dq || undefined, page, pageSize: 50 } }), [base, partner.id, dq, page]);
   useEffect(() => { setPage(1); }, [dq]);
   useEffect(() => { setPreview(null); }, [targetId, all, picked]);
@@ -59,10 +61,12 @@ function MigrateFrom({ base, partner, onBack }) {
       <h3>Migrar clientes de {partner.name}</h3>
       <p className="muted">{partner.devices} aparelho(s) · {partner.clients} cliente(s) cadastrado(s) · {partner.providers} DNS.</p>
       <Field label="Conta de destino (Revenda Pro)">
+        <input placeholder="Buscar a conta de destino por nome ou e-mail" aria-label="Buscar destino" value={tq} onChange={(e) => setTq(e.target.value)} />
         <select value={targetId} onChange={(e) => setTargetId(e.target.value)} aria-label="Conta de destino">
           <option value="">Escolha a conta…</option>
-          {(targets.data?.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name} — {a.email}</option>)}
+          {(targets.data?.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name} — {a.email}{a.networkName ? ` · rede ${a.networkName}` : ""}</option>)}
         </select>
+        {targets.data?.data?.[0]?.networkName && <span className="muted">Como Superadmin você pode escolher uma conta de outra rede: os clientes passam para ela e o DNS é copiado para lá.</span>}
       </Field>
       <div className="toolbar">
         <label><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} style={{ width: "auto" }} /> Migrar todos os {partner.devices} aparelhos</label>
@@ -91,7 +95,8 @@ function MigrateFrom({ base, partner, onBack }) {
       )}
       {preview && (
         <p className="muted"><strong>Prévia:</strong> {preview.devices} aparelho(s) e {preview.clients} cliente(s) serão movidos
-          {preview.skipped > 0 && <>; {preview.skipped} ficam de fora (o MAC já existe na conta de destino)</>}.</p>
+          {preview.skipped > 0 && <>; {preview.skipped} ficam de fora (o MAC já existe na conta de destino)</>}.
+          {preview.crossNetwork && <> <Badge tone="warn">entre redes</Badge> O destino é de outra rede.</>}</p>
       )}
       <div className="toolbar">
         <button type="button" className="btn" disabled={!valid} onClick={doPreview}>Ver prévia</button>
