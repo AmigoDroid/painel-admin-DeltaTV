@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api, getAuth } from "../api.js";
 import { AccountPanel, Finance, Legacy } from "./RevendaProControl.jsx";
 import { Tickets } from "./RevendaProTickets.jsx";
+import { PartnerMigration } from "./RevendaProPartnerMigration.jsx";
 import { Card, FormModal, LEVEL_NAME, State, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
 import { Icon, Sprite } from "./RevendaProIcons.jsx";
 import "./revenda-pro.css";
@@ -33,6 +34,7 @@ export default function RevendaPro() {
     ["orders", "Pagamentos", true, "qr-code"],
     ["finance", "Balanço", true, "wallet"],
     ["legacy", "Revendas antigas", owner, "refresh-cw"],
+    ["partners", "Migrar parceiros", owner, "refresh-cw"],
     ["settings", "Configurações", true, "settings"],
   ].filter(([, , visible]) => visible);
   const can = { manage: true, money: owner, sensitive: owner };
@@ -54,6 +56,7 @@ export default function RevendaPro() {
       {tab === "tickets" && <Tickets base={base} canManage={can.manage} onOpenAccount={(id) => { setOpen(id); setTab("accounts"); }} />}
       {tab === "finance" && <Finance base={base} isSuper={isSuper} />}
       {tab === "legacy" && <Legacy base={base} />}
+      {tab === "partners" && <PartnerMigration base={base} />}
       {tab === "network" && <Network base={base} isSuper={isSuper} canPay={owner} />}
       {tab === "orders" && <Orders base={base} canDecide={owner} />}
       {tab === "settings" && <Settings base={base} isSuper={isSuper} />}
