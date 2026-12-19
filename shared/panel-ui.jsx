@@ -119,6 +119,7 @@ export function createPanelUi(api) {
     tizen: "Samsung",
     webos: "LG",
     web: "Web",
+    linux: "Linux",
   };
   /** Presença do aparelho (campos `online` e `lastSeenAt` devolvidos pelo backend). Offline mostra há quanto tempo foi visto. */
   function OnlineBadge({ online, lastSeenAt }) {
