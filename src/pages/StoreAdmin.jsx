@@ -8,6 +8,14 @@ import { Empty, Field, Modal, RowMenu, Table, fmtDateTime, useAction, useLoad, u
  * e (com "Mostrar nos painéis") também na seção Aplicativos dos painéis de Parceiros e Revendas.
  */
 const STORE_URL = import.meta.env.VITE_STORE_URL || "https://loja.deltatv.com.br";
+// Ícones prontos (feitos com as artes do app Delta TV), em public/store-icons. O sugerido é o do sistema escolhido.
+const PRESETS = [
+  { id: "android", label: "Android", for: ["android"] },
+  { id: "tv", label: "TV", for: ["androidtv", "firetv", "roku", "tvos", "webos", "tizen"] },
+  { id: "linux", label: "Linux", for: ["linux"] },
+  { id: "cheio", label: "Tela cheia", for: ["windows", "macos", "ios", "web"] },
+];
+const presetUrl = (id) => `${import.meta.env.BASE_URL}store-icons/${id}.png`;
 const fmtSize = (n) => (n == null ? "" : n >= 1048576 ? `${(n / 1048576).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export default function StoreAdmin() {
@@ -101,6 +109,14 @@ function StoreForm({ item, platforms, onClose, onSaved }) {
   const close = async () => { up.abort(); for (const n of pending.current) await api(`/admin/store/upload/${n}`, { method: "DELETE" }).catch(() => {}); onClose(); };
 
   const pickIcon = async (file) => { if (!file) return; const r = track(await up.send("icon", file, "ícone")); if (r) setIcon(r); };
+  // ícone pronto: baixa a imagem do próprio painel e envia como se fosse um arquivo escolhido
+  const pickPreset = async (id) => {
+    try {
+      const blob = await (await fetch(presetUrl(id))).blob();
+      await pickIcon(new File([blob], `delta-tv-${id}.png`, { type: "image/png" }));
+    } catch { alert("Não foi possível usar este ícone. Tente de novo."); }
+  };
+  const suggested = PRESETS.find((x) => x.for.includes(f.platform))?.id;
   const pickShots = async (files) => {
     for (const file of [...files].slice(0, 12 - shots.length)) { const r = track(await up.send("screenshot", file, `captura ${file.name}`)); if (!r) break; setShots((s) => [...s, r]); }
   };
@@ -147,6 +163,17 @@ function StoreForm({ item, platforms, onClose, onSaved }) {
           <Field label="Resumo (aparece no cartão da loja)"><input value={f.summary} maxLength={160} onChange={set("summary")} placeholder="Ex.: Canais ao vivo, filmes e séries no seu computador" /></Field>
         </div>
       </div>
+
+      <Field label="Ícones prontos do Delta TV" hint="Clique para usar. O destacado combina com o sistema escolhido; você também pode enviar outro.">
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          {PRESETS.map((x) => (
+            <button key={x.id} type="button" disabled={up.busy} onClick={() => pickPreset(x.id)} title={`Usar o ícone ${x.label}`}
+              style={{ background: "none", border: `2px solid ${x.id === suggested ? "#8A6CFF" : "transparent"}`, borderRadius: 16, padding: 4, cursor: "pointer", color: "inherit", textAlign: "center" }}>
+              <img src={presetUrl(x.id)} alt="" width="64" height="64" style={{ borderRadius: 14, display: "block" }} />
+              <span style={{ fontSize: 12 }}>{x.label}{x.id === suggested ? " ✓" : ""}</span>
+            </button>))}
+        </div>
+      </Field>
 
       <Field label={`Arquivo do app${isWeb ? "" : ` (${plat.ext.join(", ")})`}`} hint={up.state?.error}>
         {!isWeb && <div style={{ marginBottom: 8 }}>
