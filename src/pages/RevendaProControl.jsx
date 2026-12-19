@@ -232,21 +232,67 @@ function Move({ base, account, isSuper, ...modal }) {
   );
 }
 
+/** Aceita AA:BB:..., AA-BB-..., AABB... ou misturado; devolve AA:BB:CC:DD:EE:FF ou null. */
+const toMac = (t) => {
+  const hex = String(t).replace(/[^0-9a-f]/gi, "").toUpperCase();
+  return hex.length === 12 ? hex.match(/../g).join(":") : null;
+};
+
+/** Campo de MACs: digite com ou sem ":" e escolha uma sugestão dos clientes da conta; cola vários de uma vez. */
+function MacPicker({ base, account, value, onChange }) {
+  const [text, setText] = useState("");
+  const [bad, setBad] = useState("");
+  const dq = useDebounced(text);
+  const hex = dq.replace(/[^0-9a-f]/gi, "");
+  const found = useLoad(() => (hex.length >= 3 ? api(`${base}/accounts/${account.id}/clients`, { query: { q: dq.trim(), pageSize: 8 } }) : Promise.resolve(null)), [hex, account.id]);
+  const options = (found.data?.data ?? []).filter((c) => !value.includes(c.mac));
+  const add = (list) => onChange([...new Set([...value, ...list])]);
+  const commit = (raw) => {
+    const parts = raw.split(/[\s,;]+/).filter(Boolean);
+    const ok = parts.map(toMac).filter(Boolean);
+    const wrong = parts.filter((p) => !toMac(p));
+    if (ok.length) add(ok);
+    setBad(wrong.join(", "));
+    setText(wrong.join(" "));
+  };
+  return (
+    <>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+        {value.map((m) => <button key={m} type="button" className="btn" title="Tirar da lista" onClick={() => onChange(value.filter((x) => x !== m))}>{m} ✕</button>)}
+      </div>
+      <input value={text} placeholder="Digite o MAC (com ou sem :) ou o nome do cliente" autoComplete="off"
+        onChange={(e) => { setText(e.target.value); setBad(""); }}
+        onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/[\s,;]/.test(t.trim())) { e.preventDefault(); commit(t); } }}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); if (text.trim()) commit(text); } }}
+        onBlur={() => { if (toMac(text)) commit(text); }} />
+      {bad && <span className="muted" role="alert">MAC inválido: {bad} (precisa de 12 letras/números)</span>}
+      {options.length > 0 && (
+        <ul style={{ listStyle: "none", margin: "6px 0 0", padding: 0, border: "1px solid var(--border, #444)", borderRadius: 8, maxHeight: 220, overflow: "auto" }}>
+          {options.map((c) => (
+            <li key={c.mac}><button type="button" className="btn" style={{ width: "100%", textAlign: "left", border: 0 }} onClick={() => { add([c.mac]); setText(""); setBad(""); }}>
+              <b>{c.mac}</b>{c.name ? ` — ${c.name}` : ""}
+            </button></li>
+          ))}
+        </ul>
+      )}
+      <span className="muted">{value.length} MAC(s) na lista. Enter adiciona; pode colar vários de uma vez.</span>
+    </>
+  );
+}
+
 function Migrate({ base, account, isSuper, initialMacs = [], ...modal }) {
   const targets = useTargets(base, account, Boolean(isSuper));
   const [targetId, setTargetId] = useState("");
   const [mode, setMode] = useState(initialMacs.length ? "some" : "all");
-  const [text, setText] = useState(initialMacs.join("\n"));
+  const [macs, setMacs] = useState(initialMacs);
   const chosen = targets.find((t) => t.id === targetId);
-  const macs = text.split(/[\s,;]+/).filter(Boolean).map((m) => m.toUpperCase().replace(/-/g, ":"));
-  const badMac = macs.find((m) => !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(m));
   return (
     <FormModal title={`Migrar clientes · ${account.name}`} submitLabel="Migrar" success="Clientes migrados." {...modal}
-      valid={Boolean(targetId) && (mode === "all" || (macs.length > 0 && !badMac))}
+      valid={Boolean(targetId) && (mode === "all" || macs.length > 0)}
       onSubmit={() => send(base, account, "migrate-clients", { targetId, ...(mode === "all" ? {} : { macs }) })}>
       <p className="muted">
         Clientes e aparelhos passam para outra conta{isSuper ? " (da mesma rede ou de outra rede)" : " da rede"}. A TV não muda: segue no mesmo DNS e usuário.
-        Quem já existe no destino é mantido onde está. Para um só cliente ou alguns, marque-os na aba Clientes e use "Migrar selecionados".
+        Quem já existe no destino é mantido onde está. O DNS é reaproveitado se o destino já tiver o mesmo endereço; senão é criado.
       </p>
       <Field label="Para qual conta">
         <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
@@ -261,7 +307,7 @@ function Migrate({ base, account, isSuper, initialMacs = [], ...modal }) {
           <option value="some">Somente alguns MACs</option>
         </select>
       </Field>
-      {mode === "some" && <Field label="MACs (um por linha)" hint={badMac ? `MAC inválido: ${badMac}` : undefined}><textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} /></Field>}
+      {mode === "some" && <Field label="MACs"><MacPicker base={base} account={account} value={macs} onChange={setMacs} /></Field>}
     </FormModal>
   );
 }
