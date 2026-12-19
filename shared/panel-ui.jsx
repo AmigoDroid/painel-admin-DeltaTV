@@ -120,6 +120,11 @@ export function createPanelUi(api) {
     webos: "LG",
     web: "Web",
     linux: "Linux",
+    windows: "Windows",
+    macos: "macOS",
+    ios: "iOS",
+    tvos: "Apple TV",
+    firetv: "Fire TV",
   };
   /** Presença do aparelho (campos `online` e `lastSeenAt` devolvidos pelo backend). Offline mostra há quanto tempo foi visto. */
   function OnlineBadge({ online, lastSeenAt }) {

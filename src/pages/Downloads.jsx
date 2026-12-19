@@ -1,6 +1,7 @@
 import AppInstallGuide from "@deltatv/ui/AppInstallGuide";
 import { useEffect, useRef, useState } from "react";
 import { api, getAuth, uploadFile } from "../api.js";
+import StoreAdmin from "./StoreAdmin.jsx";
 import { Empty, Field, Modal, Pager, RowMenu, Table, fmtDateTime, useAction, useDebounced, useList, useUi } from "../ui.jsx";
 
 /**
@@ -16,8 +17,9 @@ const safeHref = (u) => { try { return ["http:", "https:"].includes(new URL(u).p
 const loadPublishedDownloads = ({ page, pageSize }) => api("/app-installation/downloads", { query: { page, pageSize } });
 
 export default function Downloads() {
-  const delegated = getAuth()?.user?.role === "admin";
-  return <><AppInstallGuide loadDownloads={loadPublishedDownloads}/>{!delegated && <DownloadManagement/>}</>;
+  const role = getAuth()?.user?.role;
+  const delegated = role === "admin";
+  return <>{role === "superadmin" && <StoreAdmin/>}<AppInstallGuide loadDownloads={loadPublishedDownloads}/>{!delegated && <DownloadManagement/>}</>;
 }
 
 function DownloadManagement() {
