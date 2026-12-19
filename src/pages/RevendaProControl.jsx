@@ -16,6 +16,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
   const run = useAction();
   const { confirm } = useUi();
   const [modal, setModal] = useState(null);
+  const [pickedMacs, setPickedMacs] = useState([]);
   const [view, setView] = useState("clients");
   if (loaded.error) return <><button type="button" className="btn" onClick={onBack}>← Voltar</button><LoadError error={loaded.error} onRetry={loaded.reload} /></>;
   if (!loaded.data) return <p className="muted">Carregando…</p>;
@@ -54,7 +55,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
             <button type="button" className="btn" onClick={() => setModal("edit")}>Editar cadastro</button>
             <button type="button" className="btn" onClick={toggleRole}>{a.role === "master" ? "Bloquear criação de revendas" : "Permitir criar revendas"}</button>
             <button type="button" className="btn" onClick={() => setModal("move")}>Mover na rede</button>
-            <button type="button" className="btn" onClick={() => setModal("migrate")}>Migrar clientes</button>
+            <button type="button" className="btn" onClick={() => { setPickedMacs([]); setModal("migrate"); }}>Migrar clientes</button>
             <button type="button" className={`btn ${a.status === "active" ? "danger" : "primary"}`} onClick={() => setModal("status")}>{a.status === "active" ? "Bloquear" : "Reativar"}</button>
           </>}
           {can.money && <>
@@ -83,7 +84,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
           <button type="button" key={key} className={`tab ${view === key ? "active" : ""}`} onClick={() => setView(key)}>{label}</button>
         ))}
       </div>
-      {view === "clients" && <Clients base={base} id={id} canManage={can.manage} onChanged={loaded.reload} />}
+      {view === "clients" && <Clients base={base} id={id} canManage={can.manage} onChanged={loaded.reload} onMigrate={(macs) => { setPickedMacs(macs); setModal("migrate"); }} />}
       {view === "devices" && <Simple head={["MAC", "Cliente", "DNS", "Último sinal", "Situação", "Ações"]} empty="Nenhum aparelho." rows={devices.map((d) => [
         d.mac, d.client || "—", d.provider || "—", fmtDateTime(d.lastSeenAt), <Badge key="s" status={d.status} />,
         can.manage && <span key="a" style={{ display: "inline-flex", gap: 6 }}>
@@ -109,7 +110,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       {modal === "edit" && <Edit account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "password" && <Password account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "move" && <Move account={a} base={base} isSuper={isSuper} onClose={() => setModal(null)} onDone={done} />}
-      {modal === "migrate" && <Migrate account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "migrate" && <Migrate account={a} base={base} isSuper={isSuper} initialMacs={pickedMacs} onClose={() => { setModal(null); setPickedMacs([]); }} onDone={() => { setPickedMacs([]); done(); }} />}
       {modal === "status" && <Status account={a} base={base} below={children.length} onClose={() => setModal(null)} onDone={done} />}
       {modal === "price" && <Price account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "credits" && <Credits account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
@@ -130,7 +131,9 @@ function Simple({ head, rows, empty }) {
   );
 }
 
-function Clients({ base, id, canManage, onChanged }) {
+function Clients({ base, id, canManage, onChanged, onMigrate }) {
+  const [picked, setPicked] = useState([]);
+  const toggle = (mac) => setPicked((p) => (p.includes(mac) ? p.filter((x) => x !== mac) : [...p, mac]));
   const list = useList(`${base}/accounts/${id}/clients`);
   const run = useAction();
   const { confirm } = useUi();
@@ -143,12 +146,16 @@ function Clients({ base, id, canManage, onChanged }) {
   };
   return (
     <>
-      <div className="toolbar rp-toolbar"><input placeholder="Buscar cliente por nome ou MAC" aria-label="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="toolbar rp-toolbar">
+        <input placeholder="Buscar cliente por nome ou MAC" aria-label="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} />
+        {canManage && <button type="button" className="btn primary" disabled={!picked.length} onClick={() => onMigrate(picked)}>Migrar selecionados{picked.length ? ` (${picked.length})` : ""}</button>}
+      </div>
       <Table>
-        <thead><tr><th>Cliente</th><th>MAC</th><th>Valor</th><th>Vencimento</th><th>Ações</th></tr></thead>
+        <thead><tr>{canManage && <th>Marcar</th>}<th>Cliente</th><th>MAC</th><th>Valor</th><th>Vencimento</th><th>Ações</th></tr></thead>
         <tbody>
           {list.data.map((c) => (
             <tr key={c.mac}>
+              {canManage && <td><input type="checkbox" aria-label={`Marcar ${c.mac}`} style={{ width: "auto" }} checked={picked.includes(c.mac)} onChange={() => toggle(c.mac)} /></td>}
               <td>{c.name || <span className="muted">sem ficha</span>}{c.phone && <div className="muted">{c.phone}</div>}</td>
               <td>{c.mac}</td>
               <td>{c.priceCents != null ? brl(c.priceCents) : "—"}</td>
@@ -192,7 +199,7 @@ function Password({ base, account, ...modal }) {
 }
 
 /** Destinos possíveis (contas ativas da mesma rede). */
-const useTargets = (base, account) => useLoad(() => api(`${base}/accounts/${account.id}/targets`), [account.id]).data?.data ?? [];
+const useTargets = (base, account, all = false) => useLoad(() => api(`${base}/accounts/${account.id}/targets`, { query: all ? { all: 1 } : undefined }), [account.id, all]).data?.data ?? [];
 
 function Move({ base, account, isSuper, ...modal }) {
   const targets = useTargets(base, account).filter((t) => t.role === "master" && !t.below);
@@ -225,11 +232,12 @@ function Move({ base, account, isSuper, ...modal }) {
   );
 }
 
-function Migrate({ base, account, ...modal }) {
-  const targets = useTargets(base, account);
+function Migrate({ base, account, isSuper, initialMacs = [], ...modal }) {
+  const targets = useTargets(base, account, Boolean(isSuper));
   const [targetId, setTargetId] = useState("");
-  const [mode, setMode] = useState("all");
-  const [text, setText] = useState("");
+  const [mode, setMode] = useState(initialMacs.length ? "some" : "all");
+  const [text, setText] = useState(initialMacs.join("\n"));
+  const chosen = targets.find((t) => t.id === targetId);
   const macs = text.split(/[\s,;]+/).filter(Boolean).map((m) => m.toUpperCase().replace(/-/g, ":"));
   const badMac = macs.find((m) => !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(m));
   return (
@@ -237,14 +245,15 @@ function Migrate({ base, account, ...modal }) {
       valid={Boolean(targetId) && (mode === "all" || (macs.length > 0 && !badMac))}
       onSubmit={() => send(base, account, "migrate-clients", { targetId, ...(mode === "all" ? {} : { macs }) })}>
       <p className="muted">
-        Clientes e aparelhos passam para outra conta da rede. A TV não muda: segue no mesmo DNS e usuário.
-        Quem já existe no destino é mantido onde está.
+        Clientes e aparelhos passam para outra conta{isSuper ? " (da mesma rede ou de outra rede)" : " da rede"}. A TV não muda: segue no mesmo DNS e usuário.
+        Quem já existe no destino é mantido onde está. Para um só cliente ou alguns, marque-os na aba Clientes e use "Migrar selecionados".
       </p>
       <Field label="Para qual conta">
         <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
           <option value="">Escolha…</option>
-          {targets.map((t) => <option key={t.id} value={t.id}>{t.name} — {t.email}</option>)}
+          {targets.map((t) => <option key={t.id} value={t.id}>{t.name} — {t.email}{t.otherNetwork ? ` · rede ${t.networkName}` : ""}</option>)}
         </select>
+        {chosen?.otherNetwork && <span className="muted">Destino em outra rede ({chosen.networkName}): os clientes saem desta rede e o DNS é copiado para lá.</span>}
       </Field>
       <Field label="Quais">
         <select value={mode} onChange={(e) => setMode(e.target.value)}>
