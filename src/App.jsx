@@ -21,6 +21,7 @@ import { useSimpleMode } from "@deltatv/ui/useSimpleMode";
 import { EasyPageGuide } from "@deltatv/ui/EasyStart";
 import ServerMonitor from "./pages/ServerMonitor.jsx";
 import VpsMonitor from "./pages/VpsMonitor.jsx";
+import Security from "./pages/Security.jsx";
 import VpsFiles from "./pages/VpsFiles.jsx";
 import Licenses from "./pages/Licenses.jsx";
 import Partners, { Resellers } from "./pages/Partners.jsx";
@@ -69,6 +70,7 @@ const PAGES = {
   dashboard: ["Visão geral", Dashboard],
   vpsmonitor: ["Servidor / VPS", VpsMonitor],
   vpsfiles: ["Arquivos da VPS", VpsFiles],
+  security: ["Segurança", Security],
   webaccess: ["Player Web", WebAccess],
   whiteLabel: ["Aplicativos white-label", WhiteLabel],
   clientApps: ["Apps da plataforma", ClientApps],
@@ -166,6 +168,7 @@ const EXTRA_GROUPS = [
       "gateways",
       "vpsmonitor",
       "vpsfiles",
+      "security",
       "trash",
       "loginhistory",
       "audit",
@@ -229,6 +232,12 @@ const ICONS = {
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <path d="M7 9h10M7 13h4m3 0h3M7 17h10" />
+    </>
+  ),
+  security: (
+    <>
+      <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" />
+      <path d="M8.5 12l2.5 2.5 4.5-5" />
     </>
   ),
   vpsfiles: (

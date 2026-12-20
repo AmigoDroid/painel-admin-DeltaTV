@@ -34,6 +34,7 @@ export const WORK_AREAS = {
     {id:'servermonitor',page:'servermonitor',label:'Qualidade dos servidores',description:'Latência, disponibilidade e saúde dos links',icon:'servermonitor'},
     {id:'vpsmonitor',page:'vpsmonitor',label:'Monitoramento da VPS',description:'Informações operacionais da infraestrutura',icon:'vpsmonitor'},
     {id:'vpsfiles',page:'vpsfiles',label:'Arquivos da VPS',description:'Ferramentas avançadas de arquivos',icon:'vpsfiles'},
+    {id:'security',page:'security',label:'Segurança',description:'IPs bloqueados por ataque, desbloqueio e IPs de confiança',icon:'security'},
   ]},
   'area/administracao': {id:'area/administracao',label:'Administração',icon:'users',description:'Controle de usuários, auditoria, lixeira e comunicação administrativa.',items:[
     {id:'global-config',page:'global-config',label:'Configurações Globais',description:'Gateways, webhooks, teste grátis, Player Web e custos',icon:'users'},
