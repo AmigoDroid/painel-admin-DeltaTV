@@ -26,7 +26,8 @@ export function createApiClient({
   timeoutMs = 30000,
 }) {
   let auth = null,
-    refreshing = null;
+    refreshing = null,
+    lastRefreshAt = 0;
   const read = (store) => {
     try {
       return JSON.parse(store?.getItem(key) || "null");
@@ -68,6 +69,9 @@ export function createApiClient({
   const getAuth = () => auth;
   const save = (value) => {
     const wasImpersonating = !!auth?.impersonation;
+    // Hora em que ESTE computador recebeu o token: a validade é contada a partir dela, e não pelo relógio
+    // do computador comparado com o do servidor (relógio adiantado fazia o painel renovar sem parar).
+    if (value?.accessToken && value.accessToken !== auth?.accessToken) value = { ...value, receivedAt: Date.now() };
     auth = value;
     if (value?.impersonation) write(tabStorage, value);
     else {
@@ -200,21 +204,30 @@ export function createApiClient({
     (refreshing ??= rotate().finally(() => {
       refreshing = null;
     }));
-  async function ensureAccessToken() {
-    let exp = 0;
+  const claims = (token) => {
     try {
-      exp = JSON.parse(
-        atob(
-          auth?.accessToken
-            ?.split(".")[1]
-            .replace(/-/g, "+")
-            .replace(/_/g, "/"),
-        ),
-      ).exp;
-    } catch {}
+      return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    } catch {
+      return null;
+    }
+  };
+  /** O token está perto de vencer? Usa a duração do token (exp - iat) a partir de quando chegou aqui. */
+  function expiresSoon() {
+    const c = claims(auth?.accessToken || "");
+    if (!c || !Number.isFinite(c.exp)) return true;
+    const life = Number.isFinite(c.iat) ? (c.exp - c.iat) * 1000 : null;
+    const margin = life ? Math.min(30000, life / 2) : 30000;
+    if (life && Number.isFinite(auth?.receivedAt)) return Date.now() >= auth.receivedAt + life - margin;
+    return c.exp * 1000 <= Date.now() + margin;
+  }
+  async function ensureAccessToken() {
     if (!auth?.accessToken) return null;
-    if (!Number.isFinite(exp) || exp * 1000 <= Date.now() + 30000)
+    // Trava de segurança: no máximo uma renovação antecipada a cada 20 s, aconteça o que acontecer
+    // (antes, renovar avisava "auth-changed", o tempo real reconectava e pedia outra renovação: laço infinito).
+    if (expiresSoon() && Date.now() - lastRefreshAt > 20000) {
+      lastRefreshAt = Date.now();
       await refresh();
+    }
     return auth?.accessToken || null;
   }
   async function api(path, opts = {}, retry = true) {
