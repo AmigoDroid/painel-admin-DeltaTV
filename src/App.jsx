@@ -22,6 +22,8 @@ import { EasyPageGuide } from "@deltatv/ui/EasyStart";
 import ServerMonitor from "./pages/ServerMonitor.jsx";
 import VpsMonitor from "./pages/VpsMonitor.jsx";
 import Security from "./pages/Security.jsx";
+import SidebarStatus from "./SidebarStatus.jsx";
+import "./command-center.css";
 import VpsFiles from "./pages/VpsFiles.jsx";
 import Licenses from "./pages/Licenses.jsx";
 import Partners, { Resellers } from "./pages/Partners.jsx";
@@ -67,7 +69,7 @@ const PAGES = {
     () => <NetworkWorkspace section="invitations" />,
   ],
   conta: ["Minha conta", ProfilePage],
-  dashboard: ["Visão geral", Dashboard],
+  dashboard: ["Início", Dashboard],
   vpsmonitor: ["Servidor / VPS", VpsMonitor],
   vpsfiles: ["Arquivos da VPS", VpsFiles],
   security: ["Segurança", Security],
@@ -108,77 +110,30 @@ const PAGES = {
   audit: ["Auditoria", Audit],
 };
 
-// Menu único e direto (como no painel do parceiro): cada função abre a própria página,
-// sem passar por sub-dashboards. A mesma lista alimenta o menu lateral e a tela inicial.
+// Menu em áreas (Central de comando): cada área agrupa telas parecidas e abre a lista
+// das suas funções. As rotas, os ids das páginas e as permissões são os mesmos de antes;
+// só a arrumação mudou. A mesma lista alimenta o menu lateral e a tela inicial.
 const GROUPS = [
-  {
-    label: null,
-    items: [
-      "dashboard",
-      "workspace",
-      "partners",
-      "resellers",
-      "revendapro",
-      "service-packages",
-      "invitations",
-      "devices",
-    ],
-  },
-  {
-    label: "Operação",
-    items: [
-      "licenses",
-      "billing",
-      "network-finance",
-      "sources",
-      "support",
-      "downloads",
-    ],
-  },
-  { label: "Administração", items: ["users", "global-config"] },
+  { id: "inicio", label: "Início", icon: "dashboard", items: ["dashboard", "control"] },
+  { id: "redes", section: "Operação", label: "Redes e revendas", icon: "workspace",
+    items: ["workspace", "partners", "resellers", "revendapro", "network", "invitations", 'service-packages'] },
+  { id: "tvs", section: "Operação", label: "TVs e clientes", icon: "devices",
+    items: ["devices", "ativar-tv", "licenses", "clients", "unlinked", "webaccess"] },
+  { id: "conteudo", section: "Operação", label: "Conteúdo e DNS", icon: "globe", items: ["sources", "servermonitor", "emergencydns"] },
+  { id: "suporte", section: "Operação", label: "Suporte", icon: "support", items: ["support", "help", "notifications"] },
+  { id: "financeiro", section: "Negócio", label: "Financeiro", icon: "billing",
+    items: ["billing", "network-finance", "finance-networks", "credits", "gateways"] },
+  { id: "apps", section: "Negócio", label: "Apps e white label", icon: "whiteLabel", items: ["downloads", "clientApps", "whiteLabel"] },
+  { id: "seguranca", section: "Administração", label: "Segurança e acessos", icon: "security", items: ["security", "users"] },
+  { id: "config", section: "Administração", label: "Configurações", icon: "settings", items: ["global-config", "conta"] },
 ];
-// Ferramentas avançadas continuam acessíveis sem poluir a navegação principal.
-// As permissões e as rotas permanecem iguais às da versão anterior.
+// Ferramentas de infraestrutura: abertas para o Superadmin; para os demais ficam em "Mais ferramentas".
 const EXTRA_GROUPS = [
-  {
-    label: "Operações avançadas",
-    items: [
-      "control",
-      "ativar-tv",
-      "clients",
-      "unlinked",
-      "credits",
-      "network",
-    ],
-  },
-  {
-    label: "Aplicativos e DNS",
-    items: [
-      "clientApps",
-      "whiteLabel",
-      "webaccess",
-      "servermonitor",
-      "emergencydns",
-    ],
-  },
-  {
-    label: "Infraestrutura e auditoria",
-    items: [
-      "finance-networks",
-      "gateways",
-      "vpsmonitor",
-      "vpsfiles",
-      "security",
-      "trash",
-      "loginhistory",
-      "audit",
-      "notifications",
-      "mail",
-      "help",
-      "conta",
-    ],
-  },
+  { id: "sistema", section: "Infra", label: "Sistema", icon: "vpsmonitor",
+    items: ["vpsmonitor", "vpsfiles", "trash", "loginhistory", "audit", "mail"] },
 ];
+const ALL_AREAS = [...GROUPS, ...EXTRA_GROUPS];
+const areaOf = (page) => ALL_AREAS.find((g) => g.items.includes(page));
 
 // Ícones do menu (traço simples, herdam a cor do texto).
 const ICONS = {
@@ -448,6 +403,18 @@ const ICONS = {
     </>
   ),
 };
+ICONS.globe = (
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18" />
+  </>
+);
+ICONS.settings = (
+  <>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" />
+  </>
+);
 const NavIcon = ({ k }) => (
   <svg
     width="18"
@@ -657,7 +624,9 @@ function Shell({ user }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissionsFingerprint, user.role]);
   const [open, setOpen] = useState(false); // gaveta do menu em tela pequena
-  const [moreTools, setMoreTools] = useState(false);
+  const [moreTools, setMoreTools] = useState(() =>
+    EXTRA_GROUPS.some((g) => g.items.includes(page)),
+  );
   useEffect(() => {
     if (location.hash.slice(1) !== page) location.hash = page;
   }, [page]);
@@ -706,37 +675,79 @@ function Shell({ user }) {
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Área aberta no menu: acompanha a página atual, e o usuário pode abrir/fechar outras.
+  const [expanded, setExpanded] = useState(() => areaOf(page)?.id || null);
+  useEffect(() => {
+    const area = areaOf(page);
+    if (area) setExpanded(area.id);
+  }, [page]);
+  const visibleAreas = ALL_AREAS.filter((g) => g.items.some(allowed));
   const renderMenuGroup = (g) => {
     const menuItems = g.items.filter(allowed);
     if (!menuItems.length) return null;
+    const previous = visibleAreas[visibleAreas.indexOf(g) - 1];
+    const showHeading = g.section && g.section !== previous?.section;
+    const current = menuItems.includes(page);
+    const single = menuItems.length === 1;
+    const isOpen = !single && expanded === g.id;
+    const total = menuItems.reduce((sum, k) => sum + (badges[k] || 0), 0);
+    const openArea = () => {
+      if (single) return go(menuItems[0]);
+      if (isOpen) return setExpanded(null);
+      setExpanded(g.id);
+      if (!current) go(menuItems[0]);
+    };
     return (
-      <div className="nav-group" key={g.label || "top"}>
-        {g.label && <div className="nav-heading">{g.label}</div>}
-        {menuItems.map((k) => (
-          <button
-            type="button"
-            key={k}
-            className={`nav ${page === k ? "active" : ""}`}
-            aria-current={page === k ? "page" : undefined}
-            onClick={() => go(k)}
-          >
-            <span className="nav__label">
-              <NavIcon k={k} />
-              {PAGES[k][0]}
-            </span>
-            {badges[k] > 0 && (
-              <span className="count">
-                {badges[k] > 99 ? "99+" : badges[k]}
-              </span>
-            )}
-          </button>
-        ))}
+      <div className={`nav-group nav-area ${current ? "current" : ""}`} key={g.id}>
+        {showHeading && <div className="nav-heading">{g.section}</div>}
+        <button
+          type="button"
+          className={`nav nav-area__head ${current ? "active" : ""}`}
+          aria-expanded={single ? undefined : isOpen}
+          aria-current={single && current ? "page" : undefined}
+          onClick={openArea}
+        >
+          <span className="nav__label">
+            <NavIcon k={g.icon} />
+            {single ? pageLabel(menuItems[0], g.label) : g.label}
+          </span>
+          {total > 0 && !isOpen && (
+            <span className="count">{total > 99 ? "99+" : total}</span>
+          )}
+          {!single && (
+            <svg className="nav-area__chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d={isOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
+            </svg>
+          )}
+        </button>
+        {isOpen && (
+          <div className="nav-sub">
+            {menuItems.map((k) => (
+              <button
+                type="button"
+                key={k}
+                className={`nav nav-sub__item ${page === k ? "active" : ""}`}
+                aria-current={page === k ? "page" : undefined}
+                onClick={() => go(k)}
+              >
+                <span className="nav__label">{k === "dashboard" ? "Painel de hoje" : PAGES[k][0]}</span>
+                {badges[k] > 0 && (
+                  <span className="count">
+                    {badges[k] > 99 ? "99+" : badges[k]}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     );
   };
+  // Área com uma só tela aparece com o nome da área (ex.: "Início"), não o da tela.
+  const pageLabel = (k, areaLabel) => (k === "dashboard" ? areaLabel : PAGES[k][0]);
   // Mesmas funções do menu lateral, em cartões na tela inicial (o painel inicial já é a primeira entrada).
-  const homeGroups = [...GROUPS, ...EXTRA_GROUPS].map((g) => ({
-    label: g.label || "Geral",
+  const homeGroups = ALL_AREAS.map((g) => ({
+    label: g.label,
     items: g.items
       .filter((k) => k !== "dashboard" && allowed(k))
       .map((k) => ({
@@ -747,7 +758,7 @@ function Shell({ user }) {
       })),
   }));
   return (
-    <div className="layout">
+    <div className="layout cc">
       <aside className={`sidebar ${open ? "open" : ""}`} id="menu-principal">
         <div className="brand">
           <BrandMark size={32} />
@@ -755,7 +766,7 @@ function Shell({ user }) {
             <strong>
               <PlatformBrand />
             </strong>
-            <span>Administração</span>
+            <span>Central de comando</span>
           </div>
           <button
             type="button"
@@ -787,6 +798,7 @@ function Shell({ user }) {
                 </div>
               )}
         </nav>
+        {allowed("dashboard") && <SidebarStatus onOpen={() => go(allowed("vpsmonitor") ? "vpsmonitor" : "dashboard")} />}
       </aside>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <div className="main">
@@ -838,7 +850,7 @@ function Shell({ user }) {
               go(canOpenPage("dashboard") ? "dashboard" : "workspace")
             }
           />
-          {(page === "dashboard" || page === "workspace") && (
+          {page === "workspace" && (
             <AppInstallSpotlight onOpen={() => go("downloads")} />
           )}
           <TaskFinder
