@@ -46,7 +46,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
     <>
       <div><button type="button" className="btn" onClick={onBack}>← Todas as contas</button></div>
       <div className="card rp-card rp-hero">
-        <h3>{a.name} <State account={a} />{a.houseAccount && <> <Badge tone="ok">Minha conta</Badge></>}{a.isTop && a.appRenew?.enabled && <> <Badge tone="ok">Renovação pelo app</Badge></>}</h3>
+        <h3>{a.name} <State account={a} />{a.houseAccount && <> <Badge tone="ok">Minha conta</Badge></>}{a.isTop && a.appRenew?.enabled && <> <Badge tone="ok">{a.appRenew.addonCents ? "Renovação pelo app" : "Renovação pelo app · grátis"}</Badge></>}</h3>
         <p className="muted">
           {LEVEL_NAME[a.level]} · {a.email}{a.phone && ` · ${a.phone}`}{a.parent && ` · abaixo de ${a.parent.name}`} · vence em {fmtDateTime(a.endsAt)}
         </p>
@@ -342,11 +342,15 @@ function AppRenew({ base, account, ...modal }) {
   const loaded = useLoad(() => api(`${base}/accounts/${account.id}/app-renew`), [base, account.id]);
   const [on, setOn] = useState(null);
   const [fee, setFee] = useState(null);
+  const [freeChoice, setFree] = useState(null);
   const d = loaded.data;
   const enabled = on ?? !!d?.enabled;
-  const feeText = fee ?? (d?.feeCents != null ? (d.feeCents / 100).toFixed(2).replace(".", ",") : "");
-  const feeCents = feeText.trim() ? toCents(feeText) : null;
-  const validFee = feeCents != null && feeCents >= 0 && feeCents <= 100_000;
+  // "Sem cobrança": liga a função sem somar nada na mensalidade (grava valor 0).
+  const free = freeChoice ?? (d ? d.enabled && !d.feeCents : false);
+  const feeText = fee ?? (d?.feeCents ? (d.feeCents / 100).toFixed(2).replace(".", ",") : "");
+  const typed = feeText.trim() ? toCents(feeText) : null;
+  const feeCents = free ? 0 : typed;
+  const validFee = free || (feeCents != null && feeCents > 0 && feeCents <= 100_000);
   const total = enabled && validFee ? feeCents * (d?.accounts || 0) : 0;
   return (
     <FormModal title={`Renovação pelo app · ${account.name}`} submitLabel="Salvar" success={enabled ? "Renovação pelo app ligada na rede." : "Renovação pelo app desligada."} {...modal}
@@ -357,12 +361,16 @@ function AppRenew({ base, account, ...modal }) {
       {d && <>
         <p className="muted">O cliente final recebe na TV a pergunta <b>“Deseja renovar seu pacote hoje?”</b> perto do vencimento, escolhe o plano e paga com Pix na hora, direto para a revenda dona da TV. Vale para <b>toda a árvore</b> deste Master.</p>
         <label className="checkline"><input type="checkbox" checked={enabled} onChange={(e) => setOn(e.target.checked)} /> Ligar a renovação pelo app nesta rede</label>
-        <Field label="Valor por conta (R$ por mês)" hint="Somado à mensalidade do Master principal para cada conta da árvore (ele e as revendas com painel pago abaixo dele).">
+        <div style={{ display: "grid", gap: 6, margin: "4px 0 8px" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}><input type="radio" name="appRenewCharge" style={{ width: 16, height: 16, margin: 0, flex: "none" }} checked={!free} onChange={() => setFree(false)} /> Cobrar um valor a mais por conta</label>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}><input type="radio" name="appRenewCharge" style={{ width: 16, height: 16, margin: 0, flex: "none" }} checked={free} onChange={() => setFree(true)} /> Liberar sem cobrança (não soma nada na mensalidade)</label>
+        </div>
+        {!free && <Field label="Valor por conta (R$ por mês)" hint="Somado à mensalidade do Master principal para cada conta da árvore (ele e as revendas com painel pago abaixo dele).">
           <input inputMode="decimal" value={feeText} onChange={(e) => setFee(e.target.value)} placeholder="Ex.: 5,00" />
-        </Field>
+        </Field>}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, margin: "4px 0 12px" }}>
           {[["Contas na árvore", d.accounts, "o Master e as revendas abaixo"],
-            ["A mais na mensalidade", enabled && validFee ? brl(total) : "—", enabled && validFee ? `${d.accounts} × ${brl(feeCents)} por mês` : "Desligada"]].map(([label, value, hint]) => (
+            ["A mais na mensalidade", !enabled ? "—" : free ? "Grátis" : validFee ? brl(total) : "—", !enabled ? "Desligada" : free ? "Sem cobrança para esta rede" : validFee ? `${d.accounts} × ${brl(feeCents)} por mês` : "Informe o valor"]].map(([label, value, hint]) => (
             <div key={label} style={{ border: "1px solid var(--border, #2a3350)", borderRadius: 10, padding: "10px 14px" }}>
               <div className="muted" style={{ fontSize: 12 }}>{label}</div>
               <div style={{ fontSize: 22, fontWeight: 700 }}>{value}</div>
