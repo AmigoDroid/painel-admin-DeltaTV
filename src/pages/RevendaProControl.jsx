@@ -46,7 +46,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
     <>
       <div><button type="button" className="btn" onClick={onBack}>← Todas as contas</button></div>
       <div className="card rp-card rp-hero">
-        <h3>{a.name} <State account={a} />{a.houseAccount && <> <Badge tone="ok">Minha conta</Badge></>}</h3>
+        <h3>{a.name} <State account={a} />{a.houseAccount && <> <Badge tone="ok">Minha conta</Badge></>}{a.isTop && a.appRenew?.enabled && <> <Badge tone="ok">Renovação pelo app</Badge></>}</h3>
         <p className="muted">
           {LEVEL_NAME[a.level]} · {a.email}{a.phone && ` · ${a.phone}`}{a.parent && ` · abaixo de ${a.parent.name}`} · vence em {fmtDateTime(a.endsAt)}
         </p>
@@ -61,6 +61,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
           {can.money && <>
             {a.isTop && a.role === "master" && <button type="button" className={`btn ${a.houseAccount ? "primary" : ""}`} onClick={toggleHouse}>{a.houseAccount ? "✓ Minha conta (desmarcar)" : "Marcar como minha conta"}</button>}
             <button type="button" className="btn" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</button>
+            {a.isTop && <button type="button" className="btn" onClick={() => setModal("appRenew")}>Renovação pelo app</button>}
             <button type="button" className="btn" onClick={() => setModal("credits")}>Injetar créditos</button>
             <button type="button" className="btn" onClick={() => setModal("months")}>Liberar meses</button>
             <button type="button" className="btn" onClick={() => setModal("expiry")}>Alterar vencimento</button>
@@ -75,7 +76,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
         <Stat label="Créditos" value={a.credits} />
         <Stat label="Valor do crédito" value={brl(a.priceCents)} hint={[a.customPriceCents != null || a.customPriceTiers ? "Combinado" : "Padrão do painel", ...(a.priceTiers ?? []).map((t) => `${t.min}+: ${brl(t.priceCents)}`)].join(" · ")} />
         <Stat label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
-        <Stat label="Mensalidade" value={a.houseAccount ? "Isenta" : brl(a.monthlyFeeCents)} hint={a.houseAccount ? "Conta própria" : `${a.customFeeCents != null ? "Combinada" : "Padrão"} · já pagou ${brl(finance.feesPaidCents)}`} />
+        <Stat label="Mensalidade" value={a.houseAccount ? "Isenta" : brl(a.monthlyFeeCents)} hint={a.houseAccount ? "Conta própria" : `${a.customFeeCents != null ? "Combinada" : "Padrão"}${a.appRenew?.addonCents ? ` · inclui ${brl(a.appRenew.addonCents)} da renovação pelo app` : ""} · já pagou ${brl(finance.feesPaidCents)}`} />
         <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
         <Stat label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
       </Stats>
@@ -113,6 +114,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       {modal === "migrate" && <Migrate account={a} base={base} isSuper={isSuper} initialMacs={pickedMacs} onClose={() => { setModal(null); setPickedMacs([]); }} onDone={() => { setPickedMacs([]); done(); }} />}
       {modal === "status" && <Status account={a} base={base} below={children.length} onClose={() => setModal(null)} onDone={done} />}
       {modal === "price" && <Price account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "appRenew" && <AppRenew account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "credits" && <Credits account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "months" && <Months account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "expiry" && <Expiry account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
@@ -328,6 +330,48 @@ function Status({ base, account, below, ...modal }) {
         </label>
       )}
       <Field label={block ? "Motivo" : "Motivo (opcional)"}><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
+    </FormModal>
+  );
+}
+
+/**
+ * Renovação pelo app na rede deste Master principal: o cliente renova o pacote na tela da TV (Pix na conta da revenda dona
+ * da TV). Vale para a árvore toda e soma "valor × contas" na mensalidade do Master principal.
+ */
+function AppRenew({ base, account, ...modal }) {
+  const loaded = useLoad(() => api(`${base}/accounts/${account.id}/app-renew`), [base, account.id]);
+  const [on, setOn] = useState(null);
+  const [fee, setFee] = useState(null);
+  const d = loaded.data;
+  const enabled = on ?? !!d?.enabled;
+  const feeText = fee ?? (d?.feeCents != null ? (d.feeCents / 100).toFixed(2).replace(".", ",") : "");
+  const feeCents = feeText.trim() ? toCents(feeText) : null;
+  const validFee = feeCents != null && feeCents >= 0 && feeCents <= 100_000;
+  const total = enabled && validFee ? feeCents * (d?.accounts || 0) : 0;
+  return (
+    <FormModal title={`Renovação pelo app · ${account.name}`} submitLabel="Salvar" success={enabled ? "Renovação pelo app ligada na rede." : "Renovação pelo app desligada."} {...modal}
+      valid={!!d && (!enabled || validFee)}
+      onSubmit={() => api(`${base}/accounts/${account.id}/app-renew`, { method: "PUT", body: { enabled, ...(validFee ? { feeCents } : {}) } })}>
+      {loaded.error && <LoadError error={loaded.error} onRetry={loaded.reload} />}
+      {!d && !loaded.error && <p className="muted">Carregando…</p>}
+      {d && <>
+        <p className="muted">O cliente final recebe na TV a pergunta <b>“Deseja renovar seu pacote hoje?”</b> perto do vencimento, escolhe o plano e paga com Pix na hora, direto para a revenda dona da TV. Vale para <b>toda a árvore</b> deste Master.</p>
+        <label className="checkline"><input type="checkbox" checked={enabled} onChange={(e) => setOn(e.target.checked)} /> Ligar a renovação pelo app nesta rede</label>
+        <Field label="Valor por conta (R$ por mês)" hint="Somado à mensalidade do Master principal para cada conta da árvore (ele e as revendas com painel pago abaixo dele).">
+          <input inputMode="decimal" value={feeText} onChange={(e) => setFee(e.target.value)} placeholder="Ex.: 5,00" />
+        </Field>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, margin: "4px 0 12px" }}>
+          {[["Contas na árvore", d.accounts, "o Master e as revendas abaixo"],
+            ["A mais na mensalidade", enabled && validFee ? brl(total) : "—", enabled && validFee ? `${d.accounts} × ${brl(feeCents)} por mês` : "Desligada"]].map(([label, value, hint]) => (
+            <div key={label} style={{ border: "1px solid var(--border, #2a3350)", borderRadius: 10, padding: "10px 14px" }}>
+              <div className="muted" style={{ fontSize: 12 }}>{label}</div>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>{value}</div>
+              <div className="muted" style={{ fontSize: 12 }}>{hint}</div>
+            </div>
+          ))}
+        </div>
+        <p className="muted">Para funcionar numa revenda, ela precisa conectar o Mercado Pago ou a InfinitePay em <b>WhatsApp → Renovação</b> no painel dela (lá também ficam os preços de 3, 6 e 12 meses). O 1º plano mostrado na TV é sempre o valor do cadastro do cliente.</p>
+      </>}
     </FormModal>
   );
 }
