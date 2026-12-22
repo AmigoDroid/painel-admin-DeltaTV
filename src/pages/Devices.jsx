@@ -75,7 +75,7 @@ export default function Devices({ onChanged, scoped = false }) {
       <div className="device-list delta-tv-list"><Table><thead><tr><th>MAC / aparelho</th><th>Tipo</th><th>Conexão</th><th>Assistindo / IP</th><th>Listas atuais</th><th>Parceiros</th><th>Situação dos vínculos</th><th /><th className="mobile-details-header">Informações</th></tr></thead>
         <tbody>{list.data.map(device => <tr key={device.deviceId}>
           <td>{isSuper && bulk.checkbox(device)}{scoped && canWrite && <input type="checkbox" aria-label={`Selecionar ${device.mac}`} checked={selection.includes(device.deviceId)} onChange={e=>setSelection(prev=>e.target.checked?[...prev,device.deviceId]:prev.filter(id=>id!==device.deviceId))}/>}<button type="button" className="device-mac-link mono" onClick={() => setRecord({ device, tab: "summary" })}>{device.mac}</button></td>
-          <td><PlatformBadge platform={device.platform} /></td><td><OnlineBadge online={device.online} lastSeenAt={device.lastSeenAt} /></td>
+          <td><PlatformBadge platform={device.platform} />{device.appVersion && <div className="muted">App {device.appVersion}</div>}</td><td><OnlineBadge online={device.online} lastSeenAt={device.lastSeenAt} /></td>
           <td><strong>{device.live?.playback?.title || '—'}</strong><div className="muted">{device.live?.online ? `IP: ${device.live.ip || 'indisponível'}` : 'Sem telemetria atual'}</div></td>
           <td><strong>{device.currentCount}</strong><div className="muted">{device.removedCount > 0 ? `${device.removedCount} removida(s)` : ""}</div></td>
           <td>{device.partners?.join(" · ") || "—"}</td>
@@ -96,7 +96,7 @@ export default function Devices({ onChanged, scoped = false }) {
             { label: "Excluir aparelho e todos os vínculos", hidden: !isSuper, danger: true, onClick: () => setDeleting({ type: "device", id: device.deviceId }) },
           ]} /></td>
           <td className="mobile-device-details" data-label="Informações"><details><summary>Mais informações da TV</summary>
-            <div>Tipo: <PlatformBadge platform={device.platform}/></div>
+            <div>Tipo: <PlatformBadge platform={device.platform}/>{device.appVersion ? ` · App ${device.appVersion}` : ""}</div>
             <div>Reprodução: {device.live?.playback?.title || 'Sem telemetria atual'}</div>
             <div>IP: {device.live?.online ? device.live.ip || 'indisponível' : 'offline'}</div>
             <div>Parceiros: {device.partners?.join(' · ') || '—'}</div>
