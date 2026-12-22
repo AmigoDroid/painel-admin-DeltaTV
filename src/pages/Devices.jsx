@@ -170,34 +170,37 @@ function ScopedDeviceConfig({title, device, apiRoot, onClose, onDone}) {
 
 function ScopedDeviceAction({apiRoot,action,device,ids,onClose,onDone}){
   const {toast}=useUi();
-  const [reason,setReason]=useState(""),[confirmMac,setConfirmMac]=useState(""),[confirmWord,setConfirmWord]=useState("");
+  const [reason,setReason]=useState("");
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[preview,setPreview]=useState(null);
   useEffect(()=>{if(action!=="delete"||!device)return;
     let alive=true;api(`${apiRoot}/registrations/${device.deviceId}/deletion-preview`).then(info=>{if(alive)setPreview(info);}).catch(e=>{if(alive)setError(e.message);});
     return()=>{alive=false;};
   },[apiRoot,action,device?.deviceId]);
   const title=({block:"Bloquear",unblock:"Desbloquear",revoke:"Desvincular",restore:"Restaurar",delete:"Excluir"})[action];
-  const needsReason=action==="delete"||action==="block";
-  const valid=(!needsReason||reason.trim().length>=3)&&(action!=="delete"||(device?confirmMac===device.mac:confirmWord==="EXCLUIR"));
+  // Apagar: popup simples (sim/não); MAC/palavra de confirmação e motivo vão preenchidos automaticamente.
+  const del=action==="delete";
+  const needsReason=action==="block";
+  const valid=!needsReason||reason.trim().length>=3;
+  const why=reason.trim()||(del?"Exclusão confirmada no painel":"");
   const execute=async()=>{
     if(!valid||busy)return;
     setBusy(true);setError("");
     try{
       const result=device?await api(`${apiRoot}/registrations/${device.deviceId}${action==="delete"?"":`/${action}`}`,{
         method:action==="delete"?"DELETE":"POST",
-        body:{reason:reason.trim(),...(action==="delete"?{confirmMac:device.mac}:{})},
-      }):await api(`${apiRoot}/bulk-action`,{method:"POST",body:{ids,action,reason:reason.trim(),...(action==="delete"?{confirmation:"EXCLUIR"}:{})}});
+        body:{reason:why,...(del?{confirmMac:device.mac}:{})},
+      }):await api(`${apiRoot}/bulk-action`,{method:"POST",body:{ids,action,reason:why,...(del?{confirmation:"EXCLUIR"}:{})}});
       if(result.failed>0){setError(`${result.succeeded} concluído(s), ${result.failed} falha(s). ${result.results.filter(r=>!r.ok).map(r=>r.message||r.code).join(" · ")}`);return;}
       toast(`${title}: ${result.succeeded} vínculo(s) atualizado(s).`);onDone?.();
     }catch(e){setError(e.message||"Falha ao executar operação.");}
     finally{setBusy(false);}
   };
-  return <Modal title={`${title} ${device?device.mac:`${ids.length} aparelho(s)`}`} onClose={onClose}>
+  return <Modal title={del?"Apagar?":`${title} ${device?device.mac:`${ids.length} aparelho(s)`}`} onClose={onClose}>
+    {del&&<p><b>Vai apagar {device?`o aparelho ${device.mac}`:`${ids.length} aparelho(s)`}.</b></p>}
     <p>{action==="delete"?"Apenas vínculos da SUA rede serão excluídos. O MAC físico e os vínculos de outras redes são preservados. Esta exclusão é definitiva; restauração é aplicável somente a vínculos revogados, quando ainda recuperáveis.":"A operação afeta somente as ativações da sua rede. Na desvinculação feita por este Admin, as credenciais criptografadas ficam preservadas apenas para restauração. Vínculos antigos sem credenciais precisam de reconfiguração."}</p>
     {preview&&<p className="muted">Vínculos da rede neste MAC: {preview.activations}</p>}
-    <label className="field">Motivo {needsReason?"(obrigatório)":"(opcional)"}<textarea rows={2} value={reason} onChange={e=>setReason(e.target.value)} maxLength={500}/></label>
-    {action==="delete"&&(device?<label className="field">Confirme o MAC<input value={confirmMac} onChange={e=>setConfirmMac(e.target.value)} placeholder={device.mac}/></label>:<label className="field">Digite EXCLUIR<input value={confirmWord} onChange={e=>setConfirmWord(e.target.value)}/></label>)}
+    {!del&&<label className="field">Motivo {needsReason?"(obrigatório)":"(opcional)"}<textarea rows={2} value={reason} onChange={e=>setReason(e.target.value)} maxLength={500}/></label>}
     {error&&<p role="alert" className="notice error">{error}</p>}
-    <div className="actions"><button className="btn" onClick={onClose} disabled={busy}>Cancelar</button><button className={`btn ${action==="delete"?"danger":"primary"}`} disabled={busy||!valid} onClick={execute}>{busy?"Processando…":`Confirmar ${title.toLowerCase()}`}</button></div>
+    <div className="actions"><button className="btn" onClick={onClose} disabled={busy}>{del?"Não":"Cancelar"}</button><button className={`btn ${del?"danger":"primary"}`} disabled={busy||!valid} onClick={execute}>{busy?"Processando…":del?"Sim, apagar":`Confirmar ${title.toLowerCase()}`}</button></div>
   </Modal>;
 }

@@ -17,10 +17,6 @@ function TrashAction({ item, onClose, onDone }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [action, setAction] = useState("restore");
-  const [reason, setReason] = useState("");
-  const [confirmSlug, setConfirmSlug] = useState("");
-  const [phrase, setPhrase] = useState("");
-  const [financialConsent, setFinancialConsent] = useState(false);
   const { toast } = useUi();
   useEffect(() => {
     let alive = true;
@@ -30,23 +26,20 @@ function TrashAction({ item, onClose, onDone }) {
     return () => { alive = false; };
   }, [item.id]);
   const purge = action === "purge";
-  const confirmedName = [item.name, item.slug].some(x => x && normalize(x) === normalize(confirmSlug));
-  const canSubmit = !saving && !!preview && (purge
-    ? confirmedName && phrase === "EXCLUIR DEFINITIVAMENTE" && reason.trim().length >= 12 &&
-      !(preview.blockers || []).length && (!preview.financialRecords || financialConsent)
-    : reason.trim().length >= 8);
+  // Popup simples (sim/não): identificador, frase e motivo vão preenchidos automaticamente.
+  const canSubmit = !saving && !!preview && (!purge || !(preview.blockers || []).length);
   const submit = async () => {
     if (!canSubmit) return;
     setSaving(true); setError("");
     try {
       if (purge) {
         const outcome = await api(`/admin/partners/trash/${item.id}/permanent`, {
-          method: "DELETE", body: { confirmSlug: confirmSlug.trim(), phrase, purgeFinancialHistory: financialConsent, reason: reason.trim() },
+          method: "DELETE", body: { confirmSlug: item.slug || item.name, phrase: "EXCLUIR DEFINITIVAMENTE", purgeFinancialHistory: true, reason: "Exclusão definitiva confirmada no painel" },
         });
         if (!outcome?.permanentlyDeleted) throw new Error("A API não confirmou a exclusão definitiva.");
         toast("Cadastro removido definitivamente. O e-mail e o identificador podem ser reutilizados.");
       } else {
-        const outcome = await api(`/admin/partners/trash/${item.id}/restore`, { method: "POST", body: { reason: reason.trim() } });
+        const outcome = await api(`/admin/partners/trash/${item.id}/restore`, { method: "POST", body: { reason: "Restaurado pelo painel" } });
         if (!outcome?.restored) throw new Error("A API não confirmou a restauração.");
         toast(outcome.needsManualReview ? "Cadastro restaurado bloqueado; revise usuários e códigos." : "Cadastro restaurado com estados anteriores.");
       }
@@ -73,15 +66,9 @@ function TrashAction({ item, onClose, onDone }) {
         <p className="muted">{preview.sharedRecordsPreserved} {preview.retainedOutsideDatabase} Uma confirmação ou reembolso no banco não cancela automaticamente uma cobrança no provedor externo.</p>
         {preview.sharedStockReferences > 0 && <p className="muted">{preview.sharedStockReferences} movimentação(ões) de outras revendas serão preservadas com a contraparte desvinculada.</p>}
         {(preview.blockers || []).length > 0 && <div role="alert" className="error"><strong>Exclusão bloqueada:</strong><ul>{preview.blockers.map((text, i) => <li key={i}>{text}</li>)}</ul></div>}
-        {preview.financialRecords > 0 && <label style={{ display: "flex", gap: 10, alignItems: "start", marginBottom: 16 }}>
-          <input type="checkbox" checked={financialConsent} onChange={e => setFinancialConsent(e.target.checked)} />
-          <span>Confirmo que fiz backup e estou autorizado a remover <strong>{preview.financialRecords} registros financeiros</strong>, inclusive os já pagos, após avaliar as obrigações de conservação fiscal e contábil.</span>
-        </label>}
-        <Field label="Digite o nome ou identificador exato para confirmar"><input autoComplete="off" value={confirmSlug} onChange={e => setConfirmSlug(e.target.value)} placeholder={item.slug} /></Field>
-        <Field label="Digite EXCLUIR DEFINITIVAMENTE"><input autoComplete="off" value={phrase} onChange={e => setPhrase(e.target.value)} placeholder="EXCLUIR DEFINITIVAMENTE" /></Field>
+        <p><strong>Vai apagar para sempre {item.name}</strong>{preview.financialRecords > 0 ? `, incluindo ${preview.financialRecords} registro(s) financeiro(s)` : ""}. Tem certeza?</p>
       </>}
-      <Field label={`Motivo obrigatório (mínimo de ${purge ? 12 : 8} caracteres)`}><textarea rows={2} maxLength={400} value={reason} onChange={e => setReason(e.target.value)} /></Field>
-      <div className="actions"><button type="button" className="btn" onClick={onClose} disabled={saving}>Cancelar</button><button type="button" className={`btn ${purge ? "danger" : "primary"}`} onClick={submit} disabled={!canSubmit}>{saving ? "Processando…" : purge ? "Excluir definitivamente" : "Restaurar cadastro"}</button></div>
+      <div className="actions"><button type="button" className="btn" onClick={onClose} disabled={saving}>{purge ? "Não" : "Cancelar"}</button><button type="button" className={`btn ${purge ? "danger" : "primary"}`} onClick={submit} disabled={!canSubmit}>{saving ? "Processando…" : purge ? "Sim, apagar" : "Restaurar cadastro"}</button></div>
     </>}
     {error && <p className="error" role="alert">{error}</p>}
   </Modal>;

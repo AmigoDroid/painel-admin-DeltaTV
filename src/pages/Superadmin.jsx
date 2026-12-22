@@ -274,9 +274,8 @@ export function UserRoleDialog({ user, onClose, onSaved }) {
   );
 }
 export function DeleteUserDialog({ user, onClose, onSaved }) {
-  const [text, setText] = useState(""),
-    [reason, setReason] = useState(""),
-    [busy, setBusy] = useState(false);
+  // Popup simples (sim/não): frase de confirmação e motivo vão preenchidos automaticamente.
+  const [busy, setBusy] = useState(false);
   const run = useAction();
   const save = async (e) => {
     e.preventDefault();
@@ -285,7 +284,7 @@ export function DeleteUserDialog({ user, onClose, onSaved }) {
       () =>
         api(BASE + `/users/${user.id}`, {
           method: "DELETE",
-          body: { reason, confirmation: text },
+          body: { reason: "Exclusão confirmada no painel", confirmation: "EXCLUIR USUÁRIO" },
         }),
       "Conta excluída e sessões encerradas.",
     );
@@ -293,33 +292,15 @@ export function DeleteUserDialog({ user, onClose, onSaved }) {
     if (ok) onSaved();
   };
   return (
-    <Modal title={`Excluir usuário ${user.name}`} onClose={onClose}>
+    <Modal title="Apagar usuário?" onClose={onClose}>
       <form onSubmit={save}>
         <p>
-          A conta perde acesso. Seu identificador e histórico permanecem na
-          auditoria.
+          Vai apagar o usuário <b>{user.name}</b>: a conta perde o acesso. O identificador e o histórico ficam na auditoria.
         </p>
-        <Field label="Motivo">
-          <textarea
-            required
-            minLength={5}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </Field>
-        <Field label="Digite EXCLUIR USUÁRIO">
-          <input
-            required
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        </Field>
-        <button
-          className="btn danger"
-          disabled={busy || text !== "EXCLUIR USUÁRIO"}
-        >
-          Excluir usuário
-        </button>
+        <div className="actions">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>Não</button>
+          <button className="btn danger" disabled={busy}>{busy ? "Apagando…" : "Sim, apagar"}</button>
+        </div>
       </form>
     </Modal>
   );

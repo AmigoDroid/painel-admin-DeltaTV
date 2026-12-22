@@ -28,7 +28,7 @@ export const State = ({ account }) => account.status !== "active"
   : <Badge status={account.state} label={STATE[account.state]?.[0]} />;
 
 /** Formulário em modal: envia uma vez, mostra o erro do servidor e fecha só quando dá certo. */
-export function FormModal({ title, submitLabel, valid, danger, onSubmit, onClose, onDone, success, children }) {
+export function FormModal({ title, submitLabel, cancelLabel = "Cancelar", valid, danger, onSubmit, onClose, onDone, success, children }) {
   const run = useAction();
   const [busy, setBusy] = useState(false);
   const submit = async (event) => {
@@ -44,7 +44,7 @@ export function FormModal({ title, submitLabel, valid, danger, onSubmit, onClose
       <form onSubmit={submit}>
         {children}
         <div className="actions">
-          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn" onClick={onClose}>{cancelLabel}</button>
           <button className={`btn ${danger ? "danger" : "primary"}`} disabled={!valid || busy}>{busy ? "Aguarde…" : submitLabel}</button>
         </div>
       </form>

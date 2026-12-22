@@ -47,7 +47,8 @@ export function useBulkRemoval({ rows, scope, loading, id, label, eligible = () 
   }
 
   async function execute() {
-    if (lock.current || !review || (requireReason && reason.trim().length < 3) || (confirmationWord && confirmation !== confirmationWord)) return;
+    // Popup simples (sim/não): motivo e palavra de confirmação vão preenchidos automaticamente.
+    if (lock.current || !review) return;
     lock.current = true;
     setProcessing(true);
     const failures = [];
@@ -56,7 +57,7 @@ export function useBulkRemoval({ rows, scope, loading, id, label, eligible = () 
       const ready = review.filter(item => !item.error);
       for (const item of review.filter(item => item.error)) failures.push({ row: item.row, message: item.error });
       try {
-        const result = await bulkRemove(ready.map(item => item.row), reason.trim(), force);
+        const result = await bulkRemove(ready.map(item => item.row), reason.trim() || "Exclusão confirmada no painel", allowForce || force);
         for (const row of ready) {
           const entry = result.results?.find(r => r.id === id(row));
           if (entry?.ok) done++;
@@ -70,7 +71,7 @@ export function useBulkRemoval({ rows, scope, loading, id, label, eligible = () 
         if (!alive.current) return;
         try {
           if (item.error) throw new Error(item.error);
-          await remove(item.row, reason.trim());
+          await remove(item.row, reason.trim() || "Exclusão confirmada no painel");
           done++;
         } catch (error) {
           failures.push({ row: item.row, message: error.message || "Falha na remoção." });
@@ -107,16 +108,13 @@ export function useBulkRemoval({ rows, scope, loading, id, label, eligible = () 
     </div>
     {report && <div role="status" className="bulk-report"><strong>{report.done} remoção(ões) confirmada(s).</strong>
       {report.failures.map(f => <div key={id(f.row)}>{label(f.row)} · {f.message}</div>)}</div>}
-    {review && <Modal title="Revisar remoção" onClose={() => { if (!lock.current) setReview(null); }}>
-      <p>{description}</p><ul className="bulk-review">{review.map(item => <li key={id(item.row)}>
+    {review && <Modal title="Apagar os selecionados?" onClose={() => { if (!lock.current) setReview(null); }}>
+      <p><b>Vai apagar {review.filter(item => !item.error).length} item(ns):</b> {description}</p><ul className="bulk-review">{review.map(item => <li key={id(item.row)}>
         <strong>{label(item.row)}</strong>{(item.detail || item.error) && <span>{item.error || item.detail}</span>}
       </li>)}</ul>
-      {requireReason && <label>Motivo do desvínculo<input required minLength={3} maxLength={500} value={reason} disabled={processing} onChange={e => setReason(e.target.value)}/></label>}
-      {allowForce && <label><input type="checkbox" checked={force} disabled={processing} onChange={e=>setForce(e.target.checked)}/> Forçar exclusão de licenças vigentes (Superadmin, irreversível)</label>}
-      {confirmationWord && <label>Digite {confirmationWord} para confirmar<input value={confirmation} disabled={processing} onChange={e => setConfirmation(e.target.value)}/></label>}
-      <div className="actions"><button type="button" className="btn" disabled={processing} onClick={() => setReview(null)}>Cancelar</button>
-        <button type="button" className="btn danger" disabled={processing || (requireReason && reason.trim().length < 3) || (confirmationWord && confirmation !== confirmationWord) || review.every(item => item.error)} onClick={execute}>
-          {processing ? "Removendo…" : `Confirmar remoção (${review.filter(item => !item.error).length})`}</button></div>
+      <div className="actions"><button type="button" className="btn" disabled={processing} onClick={() => setReview(null)}>Não</button>
+        <button type="button" className="btn danger" disabled={processing || review.every(item => item.error)} onClick={execute}>
+          {processing ? "Apagando…" : "Sim, apagar"}</button></div>
     </Modal>}
   </>;
   return { checkbox, toolbar };

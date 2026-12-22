@@ -451,15 +451,11 @@ function Expiry({ base, account, ...modal }) {
 }
 
 function Delete({ base, account, ...modal }) {
-  const [confirmation, setConfirmation] = useState("");
-  const [reason, setReason] = useState("");
+  // Popup simples (sim/não): nome de confirmação e motivo vão preenchidos automaticamente.
   return (
-    <FormModal title={`Excluir · ${account.name}`} submitLabel="Excluir" danger success="Conta movida para a Lixeira." {...modal}
-      valid={confirmation === account.name && reason.trim().length >= 8}
-      onSubmit={() => send(base, account, "delete", { confirmation, reason: reason.trim() })}>
-      <p>A conta, os {account.clients} cliente(s) e os {account.devices} aparelho(s) dela vão para a Lixeira. Para manter os clientes, migre antes.</p>
-      <Field label={`Digite o nome da conta: ${account.name}`}><input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} /></Field>
-      <Field label="Motivo (mínimo 8 caracteres)"><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
+    <FormModal title="Apagar conta?" submitLabel="Sim, apagar" cancelLabel="Não" danger success="Conta movida para a Lixeira." {...modal}
+      valid onSubmit={() => send(base, account, "delete", { confirmation: account.name, reason: "Exclusão confirmada no painel" })}>
+      <p>Vai apagar <b>{account.name}</b>: a conta, os {account.clients} cliente(s) e os {account.devices} aparelho(s) dela vão para a Lixeira. Para manter os clientes, migre antes.</p>
     </FormModal>
   );
 }

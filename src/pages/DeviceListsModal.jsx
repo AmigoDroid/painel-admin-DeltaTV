@@ -53,11 +53,10 @@ export default function DeviceListsModal({ device, onClose, onChanged, scoped = 
     if (r) { await load(); onChanged?.(); }
   };
   const deleteLink = async list => {
-    const typed=window.prompt(`Para excluir apenas esta ativação do MAC ${device.mac}, digite o MAC:`);
-    if (typed !== device.mac) return;
-    const reason=window.prompt("Motivo obrigatório (mínimo 3 caracteres):");
-    if (!reason || reason.trim().length < 3) return;
-    const r=await run(() => api(`${apiRoot}/activations/${list.activationId}`,{method:"DELETE",body:{confirmMac:typed,reason}}),"Vínculo excluído.");
+    const c = await confirm({ title: "Apagar ativação", danger: true, confirmLabel: "Apagar",
+      message: `Vai apagar só esta ativação do MAC ${device.mac}. As outras listas da TV continuam.` });
+    if (!c) return;
+    const r=await run(() => api(`${apiRoot}/activations/${list.activationId}`,{method:"DELETE",body:{confirmMac:device.mac,reason:"Exclusão confirmada no painel"}}),"Vínculo excluído.");
     if (r) { await load(); onChanged?.(); }
   };
 

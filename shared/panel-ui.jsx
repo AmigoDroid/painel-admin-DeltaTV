@@ -235,15 +235,18 @@ export function createPanelUi(api) {
 
   function ConfirmDialog({ opts, resolve, onClose }) {
     const [reason, setReason] = useState("");
-    const need = opts.reason === "required";
+    // Ações de apagar/remover (danger): só "Sim" ou "Não", sem motivo para digitar (vai um motivo padrão).
+    const simple = !!opts.danger;
+    const need = !simple && opts.reason === "required";
     const done = (v) => {
       resolve(v);
       onClose();
     };
+    const label = opts.confirmLabel || "Confirmar";
     return (
-      <Modal title={opts.title || "Confirmar"} onClose={() => done(null)}>
+      <Modal title={opts.title ? (simple && !/\?$/.test(opts.title) ? `${opts.title}?` : opts.title) : "Confirmar"} onClose={() => done(null)}>
         <p>{opts.message}</p>
-        {opts.reason && opts.reason !== "none" && (
+        {!simple && opts.reason && opts.reason !== "none" && (
           <Field label={need ? "Motivo (obrigatório)" : "Motivo (opcional)"}>
             <textarea
               rows={3}
@@ -254,14 +257,14 @@ export function createPanelUi(api) {
         )}
         <div className="actions">
           <button className="btn" onClick={() => done(null)}>
-            Cancelar
+            {simple ? "Não" : "Cancelar"}
           </button>
           <button
             className={`btn ${opts.danger ? "danger" : "primary"}`}
             disabled={need && reason.trim().length < 3}
-            onClick={() => done({ reason: reason.trim() || undefined })}
+            onClick={() => done({ reason: reason.trim() || (simple && opts.reason && opts.reason !== "none" ? "Confirmado no painel" : undefined) })}
           >
-            {opts.confirmLabel || "Confirmar"}
+            {simple ? `Sim, ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label}
           </button>
         </div>
       </Modal>
