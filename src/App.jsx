@@ -798,6 +798,14 @@ function Shell({ user }) {
                 </div>
               )}
         </nav>
+        <button
+          type="button"
+          className="easy-mode-button easy-mode-side"
+          aria-pressed={!simpleMode}
+          onClick={() => setSimpleMode((s) => !s)}
+        >
+          {simpleMode ? "Guia das telas: ligado" : "Guia das telas: desligado"}
+        </button>
         {allowed("dashboard") && <SidebarStatus onOpen={() => go(allowed("vpsmonitor") ? "vpsmonitor" : "dashboard")} />}
       </aside>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}

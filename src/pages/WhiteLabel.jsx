@@ -4,6 +4,7 @@ import PartnerPicker from "../PartnerPicker.jsx";
 import { fmtMoney } from "../ui.jsx";
 import "./white-label.css";
 import RokuBuildManager from "./RokuBuildManager.jsx";
+import TableWrap from "../../shared/TableWrap.jsx";
 const ROOT = "/admin/white-label";
 const healthText = { healthy: "saudável", slow: "lento", down: "fora do ar", unknown: "sem medição" };
 const initial = { partnerId: "", name: "", appKey: "", status: "draft", planType: "limited", activationLimit: "100", monthlyFeeCents: "9900", paidThrough: "", logoUrl: "", downloadUrl: "", notes: "", billingExempt: false, overridePlan: false };
@@ -120,17 +121,17 @@ export default function WhiteLabel() {
     <div className="toolbar"><input type="search" placeholder="Buscar aplicativo ou identificador" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}/>
       <button type="button" className="btn" onClick={load}>Atualizar</button></div>
     {error && <p className="adm-wl-error" role="alert">{error}</p>}{notice && <p className="adm-wl-ok" role="status">{notice}</p>}
-    {view === "pending" ? <div className="table-wrap"><table><thead><tr><th>Aplicativo</th><th>Plataforma</th><th>Primeiro acesso</th><th>Último acesso</th><th>IP de origem</th><th /></tr></thead><tbody>
+    {view === "pending" ? <TableWrap><table><thead><tr><th>Aplicativo</th><th>Plataforma</th><th>Primeiro acesso</th><th>Último acesso</th><th>IP de origem</th><th /></tr></thead><tbody>
       {apps.map(a => <tr key={a.id}><td><b>{a.name}</b><br/><small className="mono muted">{a.appKey}</small></td><td>{a.platform || "—"}</td><td>{when(a.firstSeenAt)}</td><td>{when(a.lastSeenAt)}</td><td className="mono">{a.firstSeenIp || "—"}</td>
         <td><div className="adm-wl-actions"><button className="btn sm primary" onClick={() => setAuthForm({ ...initialAuth, id: a.id, name: a.name })}>Autorizar</button><button className="btn sm danger" onClick={() => doReject(a)}>Recusar</button></div></td></tr>)}
       {!apps.length && <tr><td colSpan={6} className="muted">Nenhum aplicativo aguardando autorização.</td></tr>}
-    </tbody></table></div> :
-    <div className="table-wrap"><table><thead><tr><th>Aplicativo</th><th>Cliente</th><th>Plano</th><th>Mensalidade</th><th>Vigência</th><th>Situação</th><th /></tr></thead><tbody>
+    </tbody></table></TableWrap> :
+    <TableWrap><table><thead><tr><th>Aplicativo</th><th>Cliente</th><th>Plano</th><th>Mensalidade</th><th>Vigência</th><th>Situação</th><th /></tr></thead><tbody>
       {apps.map(a => <tr key={a.id}><td><b>{a.name}</b><br/><small className="mono muted">{a.appKey}</small></td>
         <td>{a.partnerName || "—"}</td><td>{a.planType === "unlimited" ? "Ilimitado" : `${a.activeActivations}/${a.activationLimit} aparelhos`}</td>
         <td>{a.billingExempt ? "Sem cobrança" : fmtMoney(a.monthlyFeeCents)}</td><td>{a.billingExempt ? "—" : (a.paidThrough || "Não liberado")}</td><td>{statuses[a.effectiveStatus] || a.effectiveStatus}{a.planOverride && <small> · fora do plano</small>}<br/><small>{a.appearanceEnabled ? "Estúdio Visual liberado" : "Estúdio Visual bloqueado"}</small></td>
         <td><button className="btn sm" onClick={() => { setChosen(a); setActivationPage(1); }}>Gerenciar</button></td></tr>)}
-    </tbody></table></div>}
+    </tbody></table></TableWrap>}
     <div className="pager"><span>{meta.total || 0} aplicativo(s) · página {page}</span><div><button className="btn sm" disabled={page <= 1} onClick={() => setPage(x => x - 1)}>Anterior</button>
       <button className="btn sm" disabled={page >= (meta.totalPages || 1)} onClick={() => setPage(x => x + 1)}>Próxima</button></div></div>
     {chosen && <section className="adm-wl-box"><div className="page-head"><div><h3>{chosen.name}</h3><small className="muted mono">{chosen.appKey} · {chosen.partnerName}</small></div>
@@ -155,10 +156,10 @@ export default function WhiteLabel() {
         {payments.map(p => <div className="adm-wl-entry" key={p.id}><b>{fmtMoney(p.amountCents)}</b><small>{p.reference} · {p.months} mês(es) · até {p.paidThrough}</small></div>)}
         {!payments.length && <p className="muted">Ainda sem pagamentos.</p>}</div></div>
       <RokuBuildManager appId={chosen.id} appName={chosen.name} appearanceEnabled={chosen.appearanceEnabled}/>
-      <h3 style={{ marginTop: 22 }}>Instalações</h3><div className="table-wrap"><table><thead><tr><th>Plataforma</th><th>Ativado em</th><th>Último uso</th><th>Situação</th><th /></tr></thead><tbody>
+      <h3 style={{ marginTop: 22 }}>Instalações</h3><TableWrap><table><thead><tr><th>Plataforma</th><th>Ativado em</th><th>Último uso</th><th>Situação</th><th /></tr></thead><tbody>
         {activations.data?.map(a => <tr key={a.id}><td>{a.platform}</td><td>{new Date(a.activatedAt).toLocaleString("pt-BR")}</td>
           <td>{a.lastSeenAt ? new Date(a.lastSeenAt).toLocaleString("pt-BR") : "—"}</td><td>{a.status}</td><td><button className="btn sm" onClick={() => doActivation(a)}>{a.status === "active" ? "Revogar" : "Restaurar"}</button></td></tr>)}
-      </tbody></table></div>
+      </tbody></table></TableWrap>
       <div className="pager"><span>Página {activationPage} de {activations.meta?.totalPages || 1}</span><div><button className="btn sm" disabled={activationPage <= 1} onClick={() => setActivationPage(x => x - 1)}>Anterior</button>
         <button className="btn sm" disabled={activationPage >= (activations.meta?.totalPages || 1)} onClick={() => setActivationPage(x => x + 1)}>Próxima</button></div></div>
     </section>}

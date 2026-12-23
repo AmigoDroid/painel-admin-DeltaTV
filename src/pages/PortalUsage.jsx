@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useState} from 'react';
 import {api} from '../api.js';
 import {formatBRL} from '@deltatv/ui/money';
+import TableWrap from '../../shared/TableWrap.jsx';
 const brl=v=>v==null?'Não configurado':formatBRL(v);
 const g=v=>Number(v||0).toLocaleString('pt-BR',{maximumFractionDigits:3})+' GB';
 const monthNow=()=>new Date().toISOString().slice(0,7);
@@ -85,13 +86,13 @@ export default function PortalUsageAdmin(){
      {!trend.length&&<small className="muted">Sem dados medidos ainda.</small>}
     </div><small className="muted">Barras mostram GB de saída Node por dia; não representam tráfego do Nginx. Data de referência em UTC.</small>
    </div>
-   <div><h3>Consumo por rede Master</h3><div style={{overflowX:'auto'}}><table style={{width:'100%'}}><thead><tr><th>Master raiz</th><th>Parceiros medidos</th><th>Node GB</th><th>Nginx sem medição</th><th>Visualizadores estimados agora</th><th>Custo Node estimado</th><th>Rateio fixo estimado</th><th>Custo parcial estimado</th></tr></thead><tbody>
+   <div><h3>Consumo por rede Master</h3><TableWrap className="table-plain"><table style={{width:'100%'}}><thead><tr><th>Master raiz</th><th>Parceiros medidos</th><th>Node GB</th><th>Nginx sem medição</th><th>Visualizadores estimados agora</th><th>Custo Node estimado</th><th>Rateio fixo estimado</th><th>Custo parcial estimado</th></tr></thead><tbody>
     {(data.byMaster||[]).map(x=><tr key={x.rootPartnerId}><td>{x.name}</td><td>{x.partnerCount}</td><td>{g(x.nodeGb)}</td><td>{x.nginxUnmeteredRequests} requisições</td><td>{x.activeViewersLocal}</td><td>{brl(x.measuredNodeCostCents)}</td><td>{brl(x.allocatedFixedCostCents)}</td><td>{brl(x.partialEstimatedTotalCents)}</td></tr>)}
-   </tbody></table></div>{!data.byMaster?.length&&<p className="muted">Nenhuma rede com tráfego atribuível neste mês.</p>}</div>
+   </tbody></table></TableWrap>{!data.byMaster?.length&&<p className="muted">Nenhuma rede com tráfego atribuível neste mês.</p>}</div>
    <details><summary>Detalhamento por tipo de mídia e dispositivos</summary>
     <div style={{display:'grid',gap:10,marginTop:12}}>
      <div className="stats">{(data.byKind||[]).map(x=><Card key={x.kind} name={label[x.kind]||x.kind} value={g(x.nodeGb)} details="Somente Node"/>)}</div>
-     <div style={{overflowX:'auto'}}><table><thead><tr><th>Parceiro proprietário</th><th>Dispositivo (UUID)</th><th>Node GB</th><th>Requisições Nginx sem medição</th></tr></thead><tbody>{devices.map(x=><tr key={`${x.partnerId}:${x.deviceId}`}><td>{x.partnerId}</td><td><code>{x.deviceId}</code></td><td>{g(x.nodeGb)}</td><td>{x.nginxUnmeteredRequests}</td></tr>)}</tbody></table></div>
+     <TableWrap className="table-plain"><table><thead><tr><th>Parceiro proprietário</th><th>Dispositivo (UUID)</th><th>Node GB</th><th>Requisições Nginx sem medição</th></tr></thead><tbody>{devices.map(x=><tr key={`${x.partnerId}:${x.deviceId}`}><td>{x.partnerId}</td><td><code>{x.deviceId}</code></td><td>{g(x.nodeGb)}</td><td>{x.nginxUnmeteredRequests}</td></tr>)}</tbody></table></TableWrap>
      <p className="muted">O identificador é técnico; não há token de reprodução, MAC, IP ou credenciais no relatório. Os 50 dispositivos principais são exibidos.</p>
     </div></details>
    <details><summary>Configurar limites dos alertas</summary>

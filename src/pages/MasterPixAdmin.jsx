@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useState} from 'react';
 import {api} from '../api.js';
 import { toCents } from '@deltatv/ui/money';
+import TableWrap from '../../shared/TableWrap.jsx';
 const brl=v=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v||0)/100);
 const centsOf = value => toCents(value);
 export default function MasterPixAdmin({id}){
@@ -42,9 +43,9 @@ export default function MasterPixAdmin({id}){
     </div>
     <div>{prices.map(p=><span key={p.months} style={{display:'inline-block',padding:6}}>{p.months} meses: {brl(p.unitPriceCents)} ({p.active?'ativo':'pausado'})</span>)}</div>
     <details><summary>Cobranças Pix deste Master ({orders.length})</summary>
-      <div className="table-wrap"><table><thead><tr><th>Revenda</th><th>Licenças</th><th>Recebimento</th><th>Estado</th><th></th></tr></thead><tbody>
+      <TableWrap><table><thead><tr><th>Revenda</th><th>Licenças</th><th>Recebimento</th><th>Estado</th><th></th></tr></thead><tbody>
         {orders.map(o=><tr key={o.id}><td>{o.buyerName}</td><td>{o.quantity} × {o.months} meses</td><td>{brl(o.totalCents)}</td><td>{o.status}</td><td><button className="btn sm" disabled={busy||o.status==='paid'} onClick={()=>act(()=>api(`/admin/network/master-pix/orders/${o.id}/recheck`,{method:'POST'}),'Conciliação solicitada.')}>Conferir no provedor</button></td></tr>)}
-      </tbody></table></div>
+      </tbody></table></TableWrap>
     </details>
   </div>;
 }
@@ -70,9 +71,9 @@ export function MasterPixGlobal(){
         <button className="btn" onClick={load}>Filtrar e atualizar</button>
       </div>
       {orders&&<><p className="muted">Últimas {orders.length} cobranças · valor bruto das pagas exibidas: {brl(orders.filter(x=>x.status==='paid').reduce((sum,x)=>sum+x.totalCents,0))}</p>
-        <div className="table-wrap"><table><thead><tr><th>Master vendedor</th><th>Revenda compradora</th><th>Licenças</th><th>Valor bruto</th><th>Estado</th></tr></thead><tbody>
+        <TableWrap><table><thead><tr><th>Master vendedor</th><th>Revenda compradora</th><th>Licenças</th><th>Valor bruto</th><th>Estado</th></tr></thead><tbody>
           {orders.map(x=><tr key={x.id}><td>{x.sellerName}</td><td>{x.buyerName}</td><td>{x.quantity} × {x.months} meses</td><td>{brl(x.totalCents)}</td><td>{x.status}</td></tr>)}
-        </tbody></table></div>
+        </tbody></table></TableWrap>
       </>}
     </div>}
   </div>;

@@ -54,7 +54,7 @@
 .layout.cc .card{background:var(--cc-card);border-color:#252b57;border-radius:18px}
 .layout.cc .btn.primary{background:linear-gradient(135deg,#8b7bff,#5f7dff);border:0;box-shadow:0 8px 22px rgba(124,108,255,.35)}
 
-@media (max-width: 960px){
+@media (max-width: 1100px){
   .layout.cc{grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-motion: reduce){

@@ -7,6 +7,7 @@ import App from "./App.jsx";
 import "./style.css";
 
 import "../shared/panel-theme.css";
+import "./responsive.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

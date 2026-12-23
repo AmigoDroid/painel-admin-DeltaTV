@@ -1,3 +1,4 @@
+import TableWrap from "./TableWrap.jsx";
 import { useMemo, useState } from "react";
 /** Accessible local sorting/pagination, or server sorting when onSort is supplied. */
 export default function DataTable({
@@ -79,7 +80,7 @@ export default function DataTable({
         </div>
       )}
       {loading && <p role="status">Carregando registros…</p>}
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -130,7 +131,7 @@ export default function DataTable({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       {!loading && !error && !visible.length && (
         <p className="muted" role="status">
           {empty}

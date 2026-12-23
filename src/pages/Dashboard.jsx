@@ -441,10 +441,10 @@ export default function Dashboard({ menu, onNavigate }) {
                 return (
                   <tr key={n.id}>
                     <td><div className="cc-net"><span style={{ background: AVATAR[i % AVATAR.length] }}>{(n.name || "?").trim()[0]?.toUpperCase()}</span><div><b>{n.name}</b><small className="cc-muted">{n.children ? `${n.children} revenda(s)` : n.kind === "content" ? "parceiro de conteúdo" : "rede"}</small></div></div></td>
-                    <td className="r"><b>{num(n.tvs)}</b></td>
-                    <td><div className="cc-growth"><div className="cc-bar"><i style={{ width: `${Math.min(100, n.growthPercent)}%`, background: n.new30 ? "#3ddc97" : "#343b74" }} /></div><span className={n.new30 ? "up" : "cc-muted"}>+{num(n.new30)}</span></div></td>
-                    <td className="r">{fmtMoney(n.revenue30Cents)}</td>
-                    <td><span className={`cc-pill ${tone}`}>{label}</span></td>
+                    <td className="r" data-label="TVs"><b>{num(n.tvs)}</b></td>
+                    <td data-label="30 dias"><div className="cc-growth"><div className="cc-bar"><i style={{ width: `${Math.min(100, n.growthPercent)}%`, background: n.new30 ? "#3ddc97" : "#343b74" }} /></div><span className={n.new30 ? "up" : "cc-muted"}>+{num(n.new30)}</span></div></td>
+                    <td className="r" data-label="Receita 30 d">{fmtMoney(n.revenue30Cents)}</td>
+                    <td data-label="Situação"><span className={`cc-pill ${tone}`}>{label}</span></td>
                   </tr>
                 );
               })}

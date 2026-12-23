@@ -1,4 +1,5 @@
 import { decimalByteRate, mbps, networkRate, networkVolume } from '../network-format.js';
+import TableWrap from '../../shared/TableWrap.jsx';
 const number = value => Number.isFinite(value) ? value.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—';
 
 function NetworkChart({ history }) {
@@ -51,7 +52,7 @@ export default function VpsNetwork({ network, transmission, history }) {
         <RateCard name="Saída da VPS" value={network.sendBytesPerSecond} total={network.sentBytes} capacity={network.capacityMbps} tone="green" hint="Dados enviados"/>
       </div>
       <NetworkChart history={history}/>
-      <div className="card vps-network-interfaces"><h3>Interfaces de rede</h3><div className="table-wrap"><table>
+      <div className="card vps-network-interfaces"><h3>Interfaces de rede</h3><TableWrap><table>
         <thead><tr><th>Interface</th><th>Somada ao total</th><th>Entrada</th><th>Saída</th><th>Recebido</th><th>Enviado</th><th>Erros / descartes</th></tr></thead>
         <tbody>{(network.interfaces || []).map(row => <tr key={row.name}>
           <td className="mono" data-label="Interface">{row.name}{row.counterReset && <small className="muted"> · Contador reiniciado</small>}</td>
@@ -59,7 +60,7 @@ export default function VpsNetwork({ network, transmission, history }) {
           <td data-label="Recebido">{networkVolume(row.receivedBytes)}</td><td data-label="Enviado">{networkVolume(row.sentBytes)}</td>
           <td data-label="Erros / descartes">{number(row.receiveErrors + row.sendErrors)} / {number(row.receiveDrops + row.sendDrops)}</td>
         </tr>)}</tbody>
-      </table></div></div>
+      </table></TableWrap></div>
     </>}
     <div className="card vps-details"><h3>Retransmissão pelo Node.js</h3><div className="vps-detail-grid">
       <div><small>Streams longos ativos neste processo</small><strong>{number(transmission?.nodeActiveStreams)}</strong></div>

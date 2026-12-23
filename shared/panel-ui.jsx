@@ -3,6 +3,7 @@ import {
   canBackgroundRefresh,
 } from "./list-refresh-policy.js";
 import { labelResponsiveTable } from "./responsive-table.js";
+import TableWrap from "./TableWrap.jsx";
 import SharedDialog from "./ui/src/Dialog.jsx";
 import {
   Children,
@@ -443,9 +444,9 @@ export function createPanelUi(api) {
       );
     });
     return (
-      <div className="table-wrap labeled-table-wrap">
+      <TableWrap>
         <table>{rendered}</table>
-      </div>
+      </TableWrap>
     );
   }
   const Empty = ({ loading, error, count }) =>

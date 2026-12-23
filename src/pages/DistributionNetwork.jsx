@@ -2,6 +2,7 @@ import { useCallback,useEffect,useState } from "react";
 import { api } from "../api.js";
 import "./distribution-network.css";
 import MasterPixAdmin, { MasterPixGlobal } from "./MasterPixAdmin.jsx";
+import TableWrap from "../../shared/TableWrap.jsx";
 const emptyPolicy={canInvite:true,canSell:true,canPromote:false,maxChildren:null,maxDepth:null};
 const optionalNumber=value=>value===""?null:Number(value);
 const inviteDescription=(i)=>`${i.uses}/${i.maxUses==null?"sem limite":i.maxUses} cadastros · ${i.expiresAt?`vence ${new Date(i.expiresAt).toLocaleDateString("pt-BR")}`:"sem vencimento"}`;
@@ -16,10 +17,10 @@ function MasterLicenseDeliveries({partnerId}) {
   return <section style={{marginTop:14}}><h4>Entregas diretas de licenças</h4>
     <p className="muted">Movimentos de estoque declarados pelo Master. Pagamentos externos não são confirmados pelo DeltaTV.</p>
     {error&&<p className="error" role="alert">{error}</p>}
-    {rows.length>0?<div className="table-wrap"><table><thead><tr><th>Quando</th><th>Revenda</th><th>Licenças</th><th>Tipo</th></tr></thead>
+    {rows.length>0?<TableWrap><table><thead><tr><th>Quando</th><th>Revenda</th><th>Licenças</th><th>Tipo</th></tr></thead>
       <tbody>{rows.map(r=><tr key={r.id}><td>{new Date(r.createdAt).toLocaleString('pt-BR')}</td><td>{r.buyerName}</td>
         <td>{r.quantity} × {r.months} mês(es)</td><td>{r.purpose==='external_payment'?'Pagamento externo declarado':'Sem cobrança'}</td></tr>)}</tbody>
-    </table></div>:!error&&<p className="muted">Sem entregas diretas registradas.</p>}
+    </table></TableWrap>:!error&&<p className="muted">Sem entregas diretas registradas.</p>}
   </section>;
 }
 export default function DistributionNetwork(){

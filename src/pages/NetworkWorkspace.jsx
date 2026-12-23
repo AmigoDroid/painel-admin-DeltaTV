@@ -5,6 +5,7 @@ import Devices from "./Devices.jsx";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {api,getAuth} from "../api.js";
 import {addMonthsClamped} from "../workspace-dates.js";
+import TableWrap from "../../shared/TableWrap.jsx";
 
 // Administração de rede isolada: nenhum componente desta tela usa APIs globais
 // como /admin/partners, /admin/dashboard ou /admin/service-plans.
@@ -278,7 +279,7 @@ export default function NetworkWorkspace({section="workspace", onNavigate}){
        <div className="actions sp-editor-footer"><button className="btn" disabled={busy} onClick={()=>setPlanForm(null)}>Cancelar</button><button className="btn primary" disabled={busy||!planForm.name} onClick={savePlan}>Salvar plano</button></div>
        </div></Modal>}
      <div className="card" style={{padding:16}}><h3>Planos desta rede</h3>
-       {plans.length?<div className="table-wrap" role="region" tabIndex={0} aria-label="Planos desta rede"><table className="table"><thead><tr><th>Plano</th><th>Tipo</th><th>Preço mensal</th><th>DNS</th><th>Ativações</th><th>Apps próprios</th><th>Validade</th><th>Gerenciar</th></tr></thead><tbody>{plans.map(p=><tr key={p.key}><td>{p.name}</td><td>{p.audience}</td><td>{currency(p.monthlyPriceCents)}</td><td>{p.maxServers??"Sem limite"}</td><td>{p.activationLimit??"Sem limite"}</td><td>{p.maxApps??0}</td><td>{p.validityDays??30} dias · {p.active?"Ativo":"Inativo"}</td><td>{permits("network:plans:write")&&<div className="actions"><button className="btn sm" onClick={()=>setPlanForm({key:p.key,name:p.name,description:p.description,audience:p.audience,monthlyPrice:(p.monthlyPriceCents/100).toFixed(2),maxServers:String(p.maxServers??""),noDnsLimit:p.maxServers==null,activationLimit:String(p.activationLimit??''),noActivationLimit:p.activationLimit==null,maxApps:String(p.maxApps??0),validityDays:String(p.validityDays??30),autoFailover:p.autoFailover,autoPriority:p.autoPriority,emailAlerts:p.emailAlerts,detailedHistory:p.detailedHistory})}>Editar</button><button className="btn sm" disabled={busy} onClick={()=>void act(()=>request(`plans/${p.key}`,{method:"PUT",body:{active:!p.active}}),p.active?"Plano desativado.":"Plano reativado.")}>{p.active?"Desativar":"Reativar"}</button><button className="btn sm" disabled={busy} onClick={()=>void previewPlanDeletion(p)}>Excluir</button></div>}</td></tr>)}</tbody></table></div>:<p className="muted">Nenhum plano criado nesta rede.</p>}
+       {plans.length?<TableWrap role="region" tabIndex={0} aria-label="Planos desta rede"><table className="table"><thead><tr><th>Plano</th><th>Tipo</th><th>Preço mensal</th><th>DNS</th><th>Ativações</th><th>Apps próprios</th><th>Validade</th><th>Gerenciar</th></tr></thead><tbody>{plans.map(p=><tr key={p.key}><td>{p.name}</td><td>{p.audience}</td><td>{currency(p.monthlyPriceCents)}</td><td>{p.maxServers??"Sem limite"}</td><td>{p.activationLimit??"Sem limite"}</td><td>{p.maxApps??0}</td><td>{p.validityDays??30} dias · {p.active?"Ativo":"Inativo"}</td><td>{permits("network:plans:write")&&<div className="actions"><button className="btn sm" onClick={()=>setPlanForm({key:p.key,name:p.name,description:p.description,audience:p.audience,monthlyPrice:(p.monthlyPriceCents/100).toFixed(2),maxServers:String(p.maxServers??""),noDnsLimit:p.maxServers==null,activationLimit:String(p.activationLimit??''),noActivationLimit:p.activationLimit==null,maxApps:String(p.maxApps??0),validityDays:String(p.validityDays??30),autoFailover:p.autoFailover,autoPriority:p.autoPriority,emailAlerts:p.emailAlerts,detailedHistory:p.detailedHistory})}>Editar</button><button className="btn sm" disabled={busy} onClick={()=>void act(()=>request(`plans/${p.key}`,{method:"PUT",body:{active:!p.active}}),p.active?"Plano desativado.":"Plano reativado.")}>{p.active?"Desativar":"Reativar"}</button><button className="btn sm" disabled={busy} onClick={()=>void previewPlanDeletion(p)}>Excluir</button></div>}</td></tr>)}</tbody></table></TableWrap>:<p className="muted">Nenhum plano criado nesta rede.</p>}
      </div>
    </>}
    {deletingPlan&&<Modal title="Excluir plano" onClose={()=>setDeletingPlan(null)}>
@@ -371,7 +372,7 @@ export default function NetworkWorkspace({section="workspace", onNavigate}){
           <option value="suspended">Suspensos</option><option value="blocked">Bloqueados</option><option value="cancelled">Cancelados</option>
          </select>
         </div></div>
-       {visibleAccounts.length?<div className="network-partner-table-scroll"><table className="table network-partner-table">
+       {visibleAccounts.length?<TableWrap className="network-partner-table-scroll"><table className="table network-partner-table">
          <thead><tr><th>{tab==="resellers"?"Revenda":"Parceiro"}</th><th>Status</th><th>Portal</th><th>Mensalidade</th><th>Dispositivos</th><th>Término</th><th>Ações</th></tr></thead>
          <tbody>{visibleAccounts.map(p=><tr key={p.id}>
            <td><strong>{p.name}</strong><div className="muted">{p.slug||""}</div></td>
@@ -382,7 +383,7 @@ export default function NetworkWorkspace({section="workspace", onNavigate}){
            <td className="actions"><button className="btn sm" onClick={()=>openPartner(p)}>Gerenciar</button>
              <RowMenu items={[{label:"Gerenciar",onClick:()=>openPartner(p)},
                {label:"Editar",hidden:!permits(p.kind==="reseller"?"network:resellers:write":"network:partners:write")||(p.kind==="both"&&!permits("network:resellers:write")),onClick:()=>openPartner(p,true)}]}/></td>
-         </tr>)}</tbody></table></div>:<p className="muted">Nenhuma conta corresponde à pesquisa nesta rede.</p>}
+         </tr>)}</tbody></table></TableWrap>:<p className="muted">Nenhuma conta corresponde à pesquisa nesta rede.</p>}
        {pageMeta&&<nav className="row" aria-label="Páginas de contas" style={{justifyContent:"space-between",marginTop:12,flexWrap:"wrap"}}>
          <span className="muted">{pageMeta.total} conta(s) · página {pageMeta.page} de {Math.max(1,pageMeta.totalPages)}</span>
          <div className="actions"><button className="btn sm" disabled={page<=1||busy} onClick={()=>setPage(x=>Math.max(1,x-1))}>Anterior</button>

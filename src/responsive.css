@@ -1,0 +1,134 @@
+/* ============================================================================
+   Responsivo do painel admin: celular (até 700px) e tablet (até 1100px).
+   Fica por último e usa body/#root na frente para valer também sobre o CSS das
+   telas, que é carregado depois. Acima de 1180px nada daqui muda o visual.
+   ========================================================================== */
+
+/* Opções que só existem no menu em gaveta */
+.easy-mode-side { display: none; }
+
+/* Tela baixa: o menu rola inteiro em vez de passar por cima do quadro de status */
+.layout.cc .sidebar .nav-scroll { flex: 1 0 auto; }
+
+/* Filtros em linha (Financeiro das redes) */
+.filter-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Tabelas dentro de cartões: sem uma segunda moldura */
+.table-wrap.table-plain:not(.is-stacked) { background: none; border: 0; border-radius: 0; box-shadow: none; }
+
+/* Textos sem espaço (DNS, URL, MAC) quebram dentro do próprio quadro */
+.sp-package-metrics b,
+.control-kpis strong { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- Tabela larga demais no tablet: cada linha vira um cartão ----------
+   A classe is-stacked é posta por shared/TableWrap.jsx só quando a tabela não cabe. */
+.table-wrap.is-stacked { overflow: visible; background: none; border: 0; box-shadow: none; }
+.table-wrap.is-stacked :is(table, thead, tbody) { display: block; width: 100%; min-width: 0 !important; }
+.table-wrap.is-stacked thead { background: none; }
+.table-wrap.is-stacked thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; background: none; border: 0; }
+.table-wrap.is-stacked thead tr:not(:has(.table-sort)) { display: none; }
+.table-wrap.is-stacked thead tr::before { content: "Ordenar por"; margin-right: 4px; color: var(--muted); font-size: 12px; }
+.table-wrap.is-stacked thead th { display: none; padding: 0; background: none; border: 0; width: auto; }
+.table-wrap.is-stacked thead th:has(.table-sort) { display: block; }
+.table-wrap.is-stacked thead .table-sort { min-height: 34px; padding: 5px 11px; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--panel); text-transform: none; letter-spacing: 0; }
+.table-wrap.is-stacked thead th[aria-sort] .table-sort { border-color: var(--brand); color: var(--text); }
+.table-wrap.is-stacked tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.table-wrap.is-stacked tbody tr { display: flex; flex-direction: column; min-width: 0; padding: 8px 14px; border: 1px solid var(--line-soft); border-radius: 15px; background: var(--panel); }
+.table-wrap.is-stacked tbody tr:has(> td[colspan]) { grid-column: 1 / -1; }
+.table-wrap.is-stacked tbody td { display: grid; grid-template-columns: minmax(90px, 36%) minmax(0, 1fr); gap: 8px; align-items: start; width: auto; min-width: 0; max-width: none; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line-soft); text-align: left; white-space: normal !important; overflow-wrap: anywhere; }
+.table-wrap.is-stacked tbody tr:hover td { background: none; }
+.table-wrap.is-stacked tbody td:last-child { border-bottom: 0; }
+.table-wrap.is-stacked tbody td::before { content: attr(data-label); color: var(--muted); font-size: 11px; font-weight: 800; line-height: 1.6; letter-spacing: .025em; text-transform: uppercase; }
+.table-wrap.is-stacked tbody td:is([colspan], :not([data-label])) { display: block; }
+.table-wrap.is-stacked tbody td:is([colspan], :not([data-label]))::before { display: none; }
+.table-wrap.is-stacked tbody td.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; margin-top: auto; }
+.table-wrap.is-stacked tbody td.actions::before { content: "Ações"; flex: 1; }
+.table-wrap.is-stacked tbody td.actions .btn { margin: 0; }
+.table-wrap.is-stacked tbody td.actions .btn.kebab { min-width: 44px; min-height: 40px; }
+
+/* Vários elementos na mesma célula ficam juntos na coluna do valor (e não embaixo do título) */
+.table-wrap.is-stacked tbody td:not(.actions, [colspan]) > * { grid-column: 2; justify-self: start; max-width: 100%; }
+
+@media (max-width: 1180px) {
+  /* Abas: todas à vista, em mais de uma linha se precisar, sem opção escondida ao lado */
+  #root :is(.tabs, .control-tabs, .profile-tabs, .dcm-tabs) { flex-wrap: wrap; row-gap: 6px; overflow: visible; }
+}
+
+/* ============================ Celular e tablet ============================ */
+@media (max-width: 1100px) {
+  /* Menu em gaveta: a página atrás não rola e o menu fechado não recebe foco */
+  body:has(.sidebar.open) { overflow: hidden; }
+  .layout.cc .sidebar { visibility: hidden; transition: transform .2s, visibility 0s .2s; overscroll-behavior: contain; }
+  .layout.cc .sidebar.open { visibility: visible; transition: transform .2s; }
+  .layout.cc .sidebar .nav { min-height: 44px; }
+  .layout.cc .sidebar .nav-sub__item { min-height: 42px; }
+  .sidebar .sidebar-close { width: 44px; height: 44px; line-height: 1; }
+  .topbar .menu-btn { width: 44px; height: 44px; align-items: center; justify-content: center; flex: none; }
+  .topbar .topbar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar > .count, .topbar .usermenu { flex: none; }
+
+  /* Botão do tema não cobre o "Salvar" de uma janela aberta */
+  body:has([aria-modal="true"], .hm15-cover, .sidebar.open) .panel-dock { display: none; }
+
+  /* Busca e guia não encostam um no outro */
+  #root .content > .task-finder { width: 100%; margin-bottom: 14px; }
+
+  /* Caixa de marcar ao lado do texto, e não esticada na barra de filtros */
+  #root .toolbar input:is([type="checkbox"], [type="radio"]) { flex: none; width: 20px; min-width: 0; height: 20px; min-height: 0; margin: 0; }
+  #root .toolbar label:has(> input:is([type="checkbox"], [type="radio"])) { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; width: auto; }
+
+  .modal-body label:not(.sp-toggle, .sp-check, .partner-invite-check) > input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
+
+  .modal-body label.row:has(> input[type="checkbox"]) { display: flex; align-items: center; }
+
+  #root .filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); margin-bottom: 14px; }
+  #root .filter-grid :is(input, select) { width: 100%; max-width: none; margin-top: 5px; }
+}
+
+/* Dedo: alvos de pelo menos 40px e campos de 16px (abaixo disso o iPhone dá zoom ao tocar) */
+@media (max-width: 700px), (max-width: 1100px) and (pointer: coarse) {
+  body :is(.btn, .btn.sm, .tab, .profile-button, .easy-guide-back) { min-height: 40px; }
+  body .btn.kebab { min-width: 44px; }
+  body :is(.modal header button.icon, .usermenu-btn) { min-width: 44px; min-height: 44px; }
+  body .device-mac-link { min-height: 40px; }
+  body .easy-guide-steps summary { padding: 11px 0; }
+  body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea) { font-size: 16px !important; }
+}
+
+/* ================================= Celular ================================= */
+@media (max-width: 760px) {
+  /* O botão do guia some do topo por falta de espaço: continua disponível no menu */
+  .sidebar .easy-mode-side { display: flex; flex: none; width: 100%; min-height: 44px; margin-top: 10px; }
+
+  /* Título e selo do cartão descem de linha em vez de empurrar a tela */
+  #root .cc-ct { flex-wrap: wrap; }
+  #root :is(.cc-ct, .cc-grid, .cc-card, .cc-card div) > * { min-width: 0; }
+  #root .cc-dnslist button { flex-wrap: wrap; max-width: 100%; }
+  #root .cc-dnslist b { white-space: normal; }
+  #root .cc-card :is(b, span, div) { min-width: 0; overflow-wrap: anywhere; }
+
+  /* Redes com mais TVs: cartões no lugar da tabela que rolava para o lado */
+  #root .cc-table, #root .cc-table tbody { display: grid; gap: 10px; overflow: visible; min-width: 0; }
+  #root .cc-table thead { display: none; }
+  #root .cc-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 13px; }
+  #root .cc-table td { min-width: 0; white-space: normal; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  #root .cc-table td:is(:first-child, [colspan]) { grid-column: 1 / -1; }
+  #root .cc-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; color: var(--muted); font-size: 11px; }
+}
+
+@media (max-width: 700px) {
+  #root .workspace-admin-page .network-partner-table { min-width: 0; }
+  #root .workspace-admin-page .network-partner-table-scroll { overflow: visible; }
+
+  /* Mesma regra dos cartões do tablet: valor sempre na coluna da direita */
+  #root .table-wrap.labeled-table-wrap tbody td[data-label]:not(.actions, [colspan]) > * { grid-column: 2; justify-self: start; max-width: 100%; }
+
+  /* Guia mais baixo: sobra tela para o conteúdo */
+  #root .easy-guide { padding: 10px 12px; }
+  #root .easy-guide-main { flex-wrap: nowrap; align-items: center; }
+  #root .easy-guide-main > div { flex: 1 1 0; }
+  #root .easy-guide-back { margin-left: 0; }
+
+  /* Perfil: o selo "Conta ativa" desce em vez de espremer o nome */
+  #root .profile-hero-details { flex: 1 1 calc(100% - 110px); }
+}

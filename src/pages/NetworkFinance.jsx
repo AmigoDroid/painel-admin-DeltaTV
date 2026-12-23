@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, getAuth } from '../api.js';
 import { Modal } from '../ui.jsx';
+import TableWrap from '../../shared/TableWrap.jsx';
 
 const labels={mercadopago:'Mercado Pago',infinitepay:'InfinitePay'};
 const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(n||0)/100);
@@ -86,8 +87,8 @@ export default function NetworkFinance(){
    {canWrite&&granted.has('network:plans:read')&&<button className="btn primary" onClick={startCharge}>Nova cobrança</button>}</div>
    <div className="row" style={{flexWrap:'wrap',gap:12}}><label>Status <select value={status} onChange={e=>{setPage(1);setStatus(e.target.value)}}><option value="">Todos</option>{['creating','pending','paid','expired','cancelled','failed','review','needs_review'].map(s=><option key={s} value={s}>{s}</option>)}</select></label>
    <span>Pago: <strong>{money(totals.paid)}</strong></span><span>Pendente: <strong>{money(totals.pending)}</strong></span><span>Expirado: <strong>{money(totals.expired)}</strong></span></div>
-   <div style={{overflowX:'auto'}}><table className="table"><thead><tr><th>Parceiro</th><th>Tipo / plano</th><th>Valor</th><th>Status</th><th>Recebimento</th><th>Criado / pago</th><th>Ações</th></tr></thead><tbody>{charges.map(c=><tr key={c.id}><td>{c.partnerName}</td><td>{c.kind==='renewal'?'Renovação':'Upgrade'}: {c.planFrom||'—'} → {c.planTo}</td><td>{money(c.amountCents)}{snapshotLines(c.breakdown)}</td><td>{c.status==='needs_review'?'Precisa de revisão':c.status}</td><td>{c.method==='manual'?'Manual (sem comprovação do provedor)':labels[c.provider]||'—'}<br/><small>{c.reference||'—'}</small></td><td>{day(c.createdAt)}<br/>{day(c.paidAt)}</td><td>{c.status==='pending'&&canWrite&&<div className="row" style={{gap:6}}>{c.method==='manual'&&<button className="btn sm" onClick={()=>setManual({id:c.id,reference:''})}>Confirmar manual</button>}<button className="btn sm" onClick={()=>setCancel({id:c.id,reason:''})}>Cancelar</button></div>}</td></tr>)}
-   {!charges.length&&<tr><td colSpan={7}>Nenhuma cobrança encontrada.</td></tr>}</tbody></table></div>
+   <TableWrap className="table-plain"><table className="table"><thead><tr><th>Parceiro</th><th>Tipo / plano</th><th>Valor</th><th>Status</th><th>Recebimento</th><th>Criado / pago</th><th>Ações</th></tr></thead><tbody>{charges.map(c=><tr key={c.id}><td>{c.partnerName}</td><td>{c.kind==='renewal'?'Renovação':'Upgrade'}: {c.planFrom||'—'} → {c.planTo}</td><td>{money(c.amountCents)}{snapshotLines(c.breakdown)}</td><td>{c.status==='needs_review'?'Precisa de revisão':c.status}</td><td>{c.method==='manual'?'Manual (sem comprovação do provedor)':labels[c.provider]||'—'}<br/><small>{c.reference||'—'}</small></td><td>{day(c.createdAt)}<br/>{day(c.paidAt)}</td><td>{c.status==='pending'&&canWrite&&<div className="row" style={{gap:6}}>{c.method==='manual'&&<button className="btn sm" onClick={()=>setManual({id:c.id,reference:''})}>Confirmar manual</button>}<button className="btn sm" onClick={()=>setCancel({id:c.id,reason:''})}>Cancelar</button></div>}</td></tr>)}
+   {!charges.length&&<tr><td colSpan={7}>Nenhuma cobrança encontrada.</td></tr>}</tbody></table></TableWrap>
    <div className="row"><button className="btn" disabled={page<=1} onClick={()=>setPage(v=>v-1)}>Anterior</button><span>Página {page} · {meta.total||0} registros</span><button className="btn" disabled={page*20>=(meta.total||0)} onClick={()=>setPage(v=>v+1)}>Próxima</button></div>
   </section>}
   {editing&&<Modal title={`Configurar ${labels[editing]}`} onClose={()=>setEditing(null)} wide><form onSubmit={save}><p>Os segredos são armazenados criptografados e nunca são exibidos novamente. Salvar desativa esse provedor até o próximo teste.</p>
