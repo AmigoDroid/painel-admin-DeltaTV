@@ -74,7 +74,53 @@ function TrashAction({ item, onClose, onDone }) {
   </Modal>;
 }
 
-export default function PartnerTrash() {
+/** Lixeira: contas arquivadas e links de ativação de TV que os clientes já usaram. */
+export default function Trash() {
+  const [tab, setTab] = useState("accounts");
+  return <>
+    <div className="tabs" role="group" aria-label="O que está na lixeira">
+      {[["accounts", "Parceiros e revendas"], ["links", "Links de ativação"]].map(([k, n]) => <button key={k} type="button" className={tab === k ? "tab active" : "tab"} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}
+    </div>
+    {tab === "links" ? <UsedLinks /> : <PartnerTrash />}
+  </>;
+}
+
+function UsedLinks() {
+  const { confirm, run } = useUi();
+  const list = useList("/admin/tv-links", { q: "", pageSize: 20 });
+  const [q, setQ] = useState("");
+  const dq = useDebounced(q);
+  useEffect(() => { list.filter({ q: dq }); /* eslint-disable-next-line */ }, [dq]);
+  const total = list.meta?.total || 0;
+  const purge = async (l) => {
+    if (await confirm({ title: "Apagar link de vez", message: `Link usado por ${l.name || l.phone} (${l.partner}). A TV ${l.mac} continua com os canais.`, danger: true, confirmLabel: "Apagar" })
+      && await run(() => api(`/admin/tv-links/${l.id}`, { method: "DELETE" }), "Link apagado.")) list.reload();
+  };
+  const empty = async () => {
+    if (await confirm({ title: "Esvaziar links de ativação", message: "Apaga de vez todos os links já usados, de todas as revendas, mesmo os que a busca não mostra. As TVs continuam com os canais.", danger: true, confirmLabel: "Esvaziar" })
+      && await run(() => api("/admin/tv-links", { method: "DELETE", body: { confirm: true } }), "Links apagados.")) list.reload();
+  };
+  return <>
+    <div className="page-head"><div><h2>Links de ativação usados</h2><p className="muted page-sub">Quando o cliente ativa a TV pelo link do WhatsApp, o link vem para cá. Ele ainda abre por 1 hora, para corrigir a TV errada, e some sozinho depois de vencido.</p></div></div>
+    <div className="toolbar">
+      <button className="btn" onClick={list.reload} disabled={list.loading}>Atualizar</button>
+      <input value={q} placeholder="Buscar revenda, cliente, WhatsApp, usuário ou MAC" onChange={(e) => setQ(e.target.value)} />
+      {total > 0 && <button className="btn danger" onClick={empty}>Esvaziar</button>}
+    </div>
+    <Table><thead><tr><th>Cliente</th><th>Revenda</th><th>Usuário</th><th>TV</th><th>Usado em</th><th>Ação</th></tr></thead>
+      <tbody>{list.data.map((l) => <tr key={l.id}>
+        <td><strong>{l.name || "Sem nome"}</strong><div className="muted">{l.phone}</div></td>
+        <td>{l.partner}<div className="muted">{l.dns}</div></td><td>{l.username}</td>
+        <td>{l.mac}{l.activations > 1 && <div className="muted">trocou de TV {l.activations - 1}x</div>}</td>
+        <td>{fmtDateTime(l.usedAt)}</td>
+        <td><button className="btn sm danger" onClick={() => purge(l)}>Apagar</button></td>
+      </tr>)}</tbody></Table>
+    <Empty loading={list.loading} error={list.error} count={list.data.length} />
+    <Pager meta={list.meta} onPage={list.setPage} />
+  </>;
+}
+
+function PartnerTrash() {
   const list = useList("/admin/partners/trash", { q: "", pageSize: 20, kind: "" });
   const [q, setQ] = useState("");
   const dq = useDebounced(q);
