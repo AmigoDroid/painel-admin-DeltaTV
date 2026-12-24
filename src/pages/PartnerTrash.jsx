@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { Empty, Field, Modal, Pager, Table, fmtDateTime, useDebounced, useList, useUi } from "../ui.jsx";
+import { Empty, Field, Modal, Pager, Table, fmtDateTime, useAction, useDebounced, useList, useUi } from "../ui.jsx";
 
 const makeLabel = (kind) => ({ content: "Parceiro", reseller: "Revenda", both: "Parceiro e revenda" })[kind] || "Cadastro";
 const normalize = (value) => String(value ?? "").normalize("NFKC").trim().toLocaleLowerCase("pt-BR");
@@ -86,7 +86,8 @@ export default function Trash() {
 }
 
 function UsedLinks() {
-  const { confirm, run } = useUi();
+  const { confirm } = useUi();
+  const run = useAction();
   const list = useList("/admin/tv-links", { q: "", pageSize: 20 });
   const [q, setQ] = useState("");
   const dq = useDebounced(q);
