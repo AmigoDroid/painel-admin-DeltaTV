@@ -9,6 +9,7 @@ import { Accounts } from "./RevendaProAccounts.jsx";
 import { Tickets } from "./RevendaProTickets.jsx";
 import { PartnerMigration } from "./RevendaProPartnerMigration.jsx";
 import { Card, FormModal, LEVEL_NAME, State, TierEditor, StepRule, ruleToForm, ruleFromForm, ruleValid, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
+import { Cleanup } from "./RevendaProCleanup.jsx";
 import { Icon, Sprite } from "./RevendaProIcons.jsx";
 import "./revenda-pro.css";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDateTime, toCents, useAction, useDebounced, useList, useLoad, useUi } from "../ui.jsx";
@@ -268,7 +269,7 @@ function Settings({ base, isSuper }) {
   const loaded = useLoad(() => api(`${base}/settings`), [base]);
   if (loaded.error) return <LoadError error={loaded.error} onRetry={loaded.reload} />;
   if (!loaded.data) return <p className="muted">Carregando…</p>;
-  return <SettingsForm base={base} isSuper={isSuper} initial={loaded.data} />;
+  return <><SettingsForm base={base} isSuper={isSuper} initial={loaded.data} /><Cleanup base={base} /></>;
 }
 
 function SettingsForm({ base, isSuper, initial }) {

@@ -236,3 +236,15 @@ html[data-theme="light"] .rp .rp-chip.is-bad{color:#c4283a}
 .rp .rp-node small.rp-node-mail{max-width:100%}
 .rp .rp-node .rp-node-mail span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rp .rp-node-who>div,.rp .rp-node-who small{min-width:0;max-width:100%}
+/* Configurações: limpeza automática das revendas vencidas */
+.rp .rp-clean{border:0;margin:0;padding:0;min-width:0}
+.rp .rp-clean-rule{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.rp .rp-clean-rule>label:not(.rp-check){display:flex;align-items:center;gap:8px;font-size:14px;color:var(--rp-text-2)}
+.rp .rp-clean-rule input[type=number]{width:84px}
+.rp .rp-clean-list{display:grid;gap:8px;margin:14px 0;padding:14px 16px;border:1px solid var(--rp-line);border-radius:12px}
+.rp .rp-clean-list summary,.rp .rp-clean-history summary{cursor:pointer;font-size:14px}
+.rp .rp-clean-list ul,.rp .rp-clean-history ul{list-style:none;margin:8px 0 0;padding:0;max-height:260px;overflow:auto}
+.rp .rp-clean-list li,.rp .rp-clean-history li{display:grid;gap:2px;padding:7px 0;border-top:1px solid var(--rp-line);overflow-wrap:anywhere}
+.rp .rp-clean-list li b,.rp .rp-clean-history li b{font-size:14px;font-weight:600}
+.rp .rp-clean-list li small,.rp .rp-clean-history li small{color:var(--rp-text-2)}
+.rp .rp-clean-history{margin-top:14px}
