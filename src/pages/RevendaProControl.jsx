@@ -76,7 +76,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       <Stats>
         <Stat label="Créditos" value={a.credits} />
         <Stat label="Valor do crédito" value={brl(a.priceCents)} hint={[a.customPriceCents != null || a.customPriceTiers ? "Combinado" : "Padrão do painel", ...(a.priceTiers ?? []).map((t) => `${t.min}+: ${brl(t.priceCents)}`)].join(" · ")} />
-        {a.selling && <Stat label="Vende o crédito por" value={brl(a.selling.sellCents)} hint={`Lucro de ${brl(Math.max(0, a.selling.sellCents - a.selling.costCents))} · ${a.selling.markup ? "definido por ela" : "padrão da rede"}${a.selling.canEdit ? " · pode mudar" : ""}`} />}
+        {a.selling && <Stat label="Vende o crédito por" value={brl(a.selling.sellCents)} hint={`Lucro de ${brl(Math.max(0, a.selling.sellCents - a.selling.costCents))} · ${a.selling.markup ? "definido por ela" : "padrão da rede"}${a.selling.ownTiers?.length ? ` · faixas dela: ${a.selling.ownTiers.map((t) => `${t.min}+ por ${brl(t.priceCents)}`).join(", ")}` : ""}${a.selling.canEdit ? " · pode mudar" : ""}`} />}
         <Stat label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
         <Stat label="Mensalidade" value={a.houseAccount ? "Isenta" : brl(a.monthlyFeeCents)} hint={a.houseAccount ? "Conta própria" : `${a.customFeeCents != null ? "Combinada" : "Padrão"}${a.appRenew?.addonCents ? ` · inclui ${brl(a.appRenew.addonCents)} da renovação pelo app` : ""} · já pagou ${brl(finance.feesPaidCents)}`} />
         <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
@@ -425,7 +425,7 @@ function NetworkPrice({ base, account, ...modal }) {
   const [rule, setRule] = useState(() => ruleToForm(account.networkPrice?.rule ?? { mode: "fixed", value: 0, maxCents: null }));
   const [reset, setReset] = useState(false);
   const allowed = can === "" ? Boolean(s?.resellerPricing) : can === "true";
-  const markup = account.selling?.markup;
+  const markup = account.selling?.markup, ownTiers = account.selling?.ownTiers ?? [];
   const describe = (r) => (r.stepMode === "off" ? "mesmo preço para todos" : `+ ${r.stepMode === "fixed" ? brl(r.stepValue) : `${(r.stepValue / 100).toLocaleString("pt-BR")}%`} por degrau, no máximo ${brl(r.maxPriceCents)}`);
   return (
     <FormModal title={`Preço na rede · ${account.name}`} submitLabel="Salvar" success="Preço da rede salvo." {...modal}
@@ -435,15 +435,15 @@ function NetworkPrice({ base, account, ...modal }) {
       } })}>
       {settings.error ? <LoadError error={settings.error} onRetry={settings.reload} /> : !s ? <p className="muted">Carregando…</p> : <>
         <p className="muted">Esta conta paga <b>{brl(account.priceCents)}</b> por crédito{account.selling ? <> e vende por <b>{brl(account.selling.sellCents)}</b></> : null}.</p>
-        <Field label="Esta revenda pode mudar o próprio lucro?" hint="Ela muda só o preço que cobra de quem está logo abaixo, sem passar do preço máximo.">
+        <Field label="Esta revenda pode mudar os próprios preços?" hint="Ela define o lucro e as faixas por quantidade só para quem está logo abaixo, entre o que paga e o preço máximo.">
           <select value={can} onChange={(e) => setCan(e.target.value)}>
             <option value="">Seguir a regra da rede ({s.resellerPricing ? "liberado" : "bloqueado"})</option>
             <option value="true">Sim, liberar</option>
             <option value="false">Não, bloquear</option>
           </select>
         </Field>
-        {markup && <label className="rp-check"><input type="checkbox" checked={reset} onChange={(e) => setReset(e.target.checked)} />
-          <span>Apagar o lucro que ela definiu ({markup.mode === "fixed" ? brl(markup.value) : `${(markup.value / 100).toLocaleString("pt-BR")}%`})<small className="muted">Volta ao padrão da rede.</small></span></label>}
+        {(markup || ownTiers.length > 0) && <label className="rp-check"><input type="checkbox" checked={reset} onChange={(e) => setReset(e.target.checked)} />
+          <span>Apagar os preços que ela definiu ({[markup && `lucro de ${markup.mode === "fixed" ? brl(markup.value) : `${(markup.value / 100).toLocaleString("pt-BR")}%`}`, ...ownTiers.map((t) => `${t.min}+ por ${brl(t.priceCents)}`)].filter(Boolean).join(" · ")})<small className="muted">Volta ao padrão da rede.</small></span></label>}
         {account.isTop && <>
           <Field label="Degraus desta rede" hint="Vale para todas as revendas abaixo deste Master, em qualquer nível.">
             <select value={own ? "own" : ""} onChange={(e) => setOwn(e.target.value === "own")}>

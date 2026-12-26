@@ -353,7 +353,7 @@ function SettingsForm({ base, isSuper, initial }) {
         <p className="muted">Você vende por um valor e ele sobe em cada degrau: a diferença é o lucro de quem vende.{tiers.length > 0 ? " As faixas por quantidade sobem junto." : ""}</p>
         <StepRule form={rule} onChange={setRule} toCents={toCents} base={priceCents} tiers={tiersFromForm(tiers, toCents)} fee={toCents(form.fee)} needsCap={free} />
         <label className="rp-check"><input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} />
-          <span>Liberar todas as revendas para mudar o próprio lucro<small className="muted">Desligado, você ainda pode liberar uma por uma, em Contas. Ninguém passa do preço máximo.</small></span></label>
+          <span>Liberar todas as revendas para definir os próprios preços<small className="muted">Cada uma define o lucro e as faixas por quantidade dela. Desligado, você ainda pode liberar uma por uma, em Contas. Ninguém passa do preço máximo.</small></span></label>
       </div>
       <Field label="Compra mínima de créditos" hint="Vale para toda a rede, em qualquer nível, na compra e no repasse de créditos. 1 = sem mínimo. Não vale para mensalidade nem renovação."><input type="number" min="1" max="1000" value={form.minCredits} onChange={set("minCredits")} required /></Field>
       <Field label="Mensalidade do painel (R$)" hint="Valor que toda revenda paga a quem está acima para manter o próprio painel (o Master principal paga a você). Os créditos têm outro valor."><input inputMode="decimal" value={form.fee} onChange={set("fee")} required /></Field>
