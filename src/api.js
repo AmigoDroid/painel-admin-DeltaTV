@@ -2,6 +2,7 @@ import { createApiClient, ApiError } from "../shared/api-client.js";
 export { ApiError };
 const API = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:3000" : "")).replace(/\/+$/, "");
 if (!API || !/^https?:\/\//i.test(API) || (import.meta.env.PROD && !API.startsWith("https://"))) throw new Error("VITE_API_URL deve apontar para uma API válida via HTTPS em produção.");
+export const API_URL = API;
 const client = createApiClient({ baseUrl: API, key: "iptv-admin-auth", audience: "admin" });
 export const { getAuth, api, login, logout, ensureAccessToken, acceptSession, endImpersonation } = client;
 export const updateAuthUser = client.updateAuthUser;

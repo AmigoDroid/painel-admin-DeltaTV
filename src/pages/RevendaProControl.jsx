@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDate, fmtDateTime, useAction, useDebounced, useList, useLoad, useUi, toCents } from "../ui.jsx";
 import { Below, Levels } from "./RevendaProAccounts.jsx";
-import { FormModal, LEVEL_NAME, State, Stat, Stats, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid, StepRule, ruleToForm, ruleFromForm, ruleValid } from "./RevendaProShared.jsx";
+import { AccountIcon, LEVEL_ICON, FormModal, LEVEL_NAME, State, Stat, Stats, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid, StepRule, ruleToForm, ruleFromForm, ruleValid } from "./RevendaProShared.jsx";
+import { Icon } from "./RevendaProIcons.jsx";
 
 const KIND = { topup: "Compra", panel_renewal: "Renovação de painel", transfer_in: "Recebidos", transfer_out: "Repassados", adjust: "Ajuste do admin" };
 const METHOD = { pix_key: "Chave Pix", mercadopago: "Mercado Pago", infinitepay: "InfinitePay", platform: "Pix da plataforma" };
@@ -45,51 +46,58 @@ export function AccountPanel({ base, id, can, isSuper, onBack, onOpen }) {
 
   return (
     <>
-      <div><button type="button" className="btn" onClick={onBack}>← Todas as contas</button></div>
+      <div><button type="button" className="btn" onClick={onBack}><Icon name="chevron-left" />Todas as contas</button></div>
       <div className="card rp-card rp-hero">
-        <h3>{a.name} <State account={a} />{a.houseAccount && <> <Badge tone="ok">Minha conta</Badge></>}{a.isTop && a.appRenew?.enabled && <> <Badge tone="ok">{a.appRenew.addonCents ? "Renovação pelo app" : "Renovação pelo app · grátis"}</Badge></>}</h3>
-        {path.length > 0 && <nav className="rp-path" aria-label="Quem está acima na rede">{path.map((x) => <span key={x.id}><button type="button" onClick={() => onOpen(x.id)}>{x.name}</button> › </span>)}<b>{a.name}</b></nav>}
-        <p className="muted">
-          {LEVEL_NAME[a.level]} · {a.email}{a.phone && ` · ${a.phone}`} · vence em {fmtDateTime(a.endsAt)}{a.createdAt && ` · na rede desde ${fmtDate(a.createdAt)}`}
-        </p>
-        <div className="actions left">
-          {can.manage && <>
-            <button type="button" className="btn" onClick={() => setModal("edit")}>Editar cadastro</button>
-            <button type="button" className="btn" onClick={toggleRole}>{a.role === "master" ? "Bloquear criação de revendas" : "Permitir criar revendas"}</button>
-            <button type="button" className="btn" onClick={() => setModal("move")}>Mover na rede</button>
-            <button type="button" className="btn" onClick={() => { setPickedMacs([]); setModal("migrate"); }}>Migrar clientes</button>
-            <button type="button" className={`btn ${a.status === "active" ? "danger" : "primary"}`} onClick={() => setModal("status")}>{a.status === "active" ? "Bloquear" : "Reativar"}</button>
-          </>}
-          {can.money && <>
-            {a.isTop && a.role === "master" && <button type="button" className={`btn ${a.houseAccount ? "primary" : ""}`} onClick={toggleHouse}>{a.houseAccount ? "✓ Minha conta (desmarcar)" : "Marcar como minha conta"}</button>}
-            <button type="button" className="btn" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</button>
-            {(a.role === "master" || a.isTop) && <button type="button" className="btn" onClick={() => setModal("networkPrice")}>Preço na rede</button>}
-            {a.isTop && <button type="button" className="btn" onClick={() => setModal("appRenew")}>Renovação pelo app</button>}
-            <button type="button" className="btn" onClick={() => setModal("credits")}>Injetar créditos</button>
-            <button type="button" className="btn" onClick={() => setModal("months")}>Liberar meses</button>
-            <button type="button" className="btn" onClick={() => setModal("expiry")}>Alterar vencimento</button>
-          </>}
-          {can.sensitive && <>
-            <button type="button" className="btn" onClick={() => setModal("password")}>Nova senha</button>
-            <button type="button" className="btn danger" onClick={() => setModal("delete")}>Excluir</button>
-          </>}
+        <div className="rp-hero-top">
+          <AccountIcon account={a} base={base} size={64} />
+          <div>
+            {path.length > 0 && <nav className="rp-path" aria-label="Quem está acima na rede">{path.map((x) => <span key={x.id}><button type="button" onClick={() => onOpen(x.id)}>{x.name}</button> › </span>)}<b>{a.name}</b></nav>}
+            <h3>{a.name} <State account={a} />{a.houseAccount && <> <Badge tone="ok">Minha conta</Badge></>}{a.isTop && a.appRenew?.enabled && <> <Badge tone="ok">{a.appRenew.addonCents ? "Renovação pelo app" : "Renovação pelo app · grátis"}</Badge></>}</h3>
+            <ul className="rp-facts">
+              <li><Icon name={LEVEL_ICON[a.level]} />{LEVEL_NAME[a.level]}</li>
+              <li><Icon name="mail" />{a.email}</li>
+              {a.phone && <li><Icon name="phone" />{a.phone}</li>}
+              <li><Icon name="calendar" />Vence em {fmtDateTime(a.endsAt)}</li>
+              {a.createdAt && <li><Icon name="clock" />Na rede desde {fmtDate(a.createdAt)}</li>}
+            </ul>
+          </div>
         </div>
+        {can.manage && <Actions title="Cadastro e rede">
+          <Action icon="pencil" onClick={() => setModal("edit")}>Editar cadastro</Action>
+          <Action icon={a.role === "master" ? "lock" : "lock-open"} onClick={toggleRole}>{a.role === "master" ? "Bloquear criação de revendas" : "Permitir criar revendas"}</Action>
+          <Action icon="network" onClick={() => setModal("move")}>Mover na rede</Action>
+          <Action icon="arrow-left-right" onClick={() => { setPickedMacs([]); setModal("migrate"); }}>Migrar clientes</Action>
+        </Actions>}
+        {can.money && <Actions title="Valores e créditos">
+          <Action icon="tag" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</Action>
+          {(a.role === "master" || a.isTop) && <Action icon="trending-up" onClick={() => setModal("networkPrice")}>Preço na rede</Action>}
+          {a.isTop && <Action icon="smartphone" onClick={() => setModal("appRenew")}>Renovação pelo app</Action>}
+          <Action icon="coins" onClick={() => setModal("credits")}>Injetar créditos</Action>
+          <Action icon="plus" onClick={() => setModal("months")}>Liberar meses</Action>
+          <Action icon="calendar" onClick={() => setModal("expiry")}>Alterar vencimento</Action>
+          {a.isTop && a.role === "master" && <Action icon={a.houseAccount ? "check" : "home"} tone={a.houseAccount ? "primary" : ""} onClick={toggleHouse}>{a.houseAccount ? "Minha conta (desmarcar)" : "Marcar como minha conta"}</Action>}
+        </Actions>}
+        {(can.manage || can.sensitive) && <Actions title="Acesso">
+          {can.sensitive && <Action icon="key-round" onClick={() => setModal("password")}>Nova senha</Action>}
+          {can.manage && <Action icon={a.status === "active" ? "ban" : "circle-check"} tone={a.status === "active" ? "danger" : "primary"} onClick={() => setModal("status")}>{a.status === "active" ? "Bloquear" : "Reativar"}</Action>}
+          {can.sensitive && <Action icon="trash-2" tone="danger" onClick={() => setModal("delete")}>Excluir</Action>}
+        </Actions>}
       </div>
       <Stats>
-        <Stat label="Créditos" value={a.credits} />
-        <Stat label="Valor do crédito" value={brl(a.priceCents)} hint={[a.customPriceCents != null || a.customPriceTiers ? "Combinado" : "Padrão do painel", ...(a.priceTiers ?? []).map((t) => `${t.min}+: ${brl(t.priceCents)}`)].join(" · ")} />
-        {a.selling && <Stat label="Vende o crédito por" value={brl(a.selling.sellCents)} hint={`Lucro de ${brl(Math.max(0, a.selling.sellCents - a.selling.costCents))} · ${a.selling.markup ? "definido por ela" : "padrão da rede"}${a.selling.ownTiers?.length ? ` · faixas dela: ${a.selling.ownTiers.map((t) => `${t.min}+ por ${brl(t.priceCents)}`).join(", ")}` : ""}${a.selling.canEdit ? " · pode mudar" : ""}`} />}
-        <Stat label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
-        <Stat label="Mensalidade" value={a.houseAccount ? "Isenta" : brl(a.monthlyFeeCents)} hint={a.houseAccount ? "Conta própria" : `${a.customFeeCents != null ? "Combinada" : "Padrão"}${a.appRenew?.addonCents ? ` · inclui ${brl(a.appRenew.addonCents)} da renovação pelo app` : ""} · já pagou ${brl(finance.feesPaidCents)}`} />
-        <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
-        <Stat label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
-        <Stat label="Revendas na rede" value={network.resellers} hint={network.resellers ? `em ${network.depth} ${network.depth === 1 ? "degrau" : "degraus"} abaixo` : "nenhuma abaixo"} />
-        <Stat label="Comprou este mês" value={brl(month.boughtCents)} hint={`${month.bought} crédito(s)${month.sold ? ` · vendeu ${month.sold} por ${brl(month.soldCents)}` : ""}`} />
+        <Stat icon="coins" label="Créditos" value={a.credits} hint="saldo desta conta" />
+        <Stat icon="tag" label="Valor do crédito" value={brl(a.priceCents)} hint={[a.customPriceCents != null || a.customPriceTiers ? "Combinado" : "Padrão do painel", ...(a.priceTiers ?? []).map((t) => `${t.min}+: ${brl(t.priceCents)}`)].join(" · ")} />
+        {a.selling && <Stat icon="trending-up" tone="ok" label="Vende o crédito por" value={brl(a.selling.sellCents)} hint={`Lucro de ${brl(Math.max(0, a.selling.sellCents - a.selling.costCents))} · ${a.selling.markup ? "definido por ela" : "padrão da rede"}${a.selling.ownTiers?.length ? ` · faixas dela: ${a.selling.ownTiers.map((t) => `${t.min}+ por ${brl(t.priceCents)}`).join(", ")}` : ""}${a.selling.canEdit ? " · pode mudar" : ""}`} />}
+        <Stat icon="shopping-cart" label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
+        <Stat icon="calendar" label="Mensalidade" value={a.houseAccount ? "Isenta" : brl(a.monthlyFeeCents)} hint={a.houseAccount ? "Conta própria" : `${a.customFeeCents != null ? "Combinada" : "Padrão"}${a.appRenew?.addonCents ? ` · inclui ${brl(a.appRenew.addonCents)} da renovação pelo app` : ""} · já pagou ${brl(finance.feesPaidCents)}`} />
+        <Stat icon="wallet" label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
+        <Stat icon="tv" label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
+        <Stat icon="network" label="Revendas na rede" value={network.resellers} hint={network.resellers ? `em ${network.depth} ${network.depth === 1 ? "degrau" : "degraus"} abaixo` : "nenhuma abaixo"} />
+        <Stat icon="arrow-down-left" tone="info" label="Comprou este mês" value={brl(month.boughtCents)} hint={`${month.bought} crédito(s)${month.sold ? ` · vendeu ${month.sold} por ${brl(month.soldCents)}` : ""}`} />
       </Stats>
       {network.resellers > 0 && <section className="rp-levels"><h3>Rede desta conta, degrau por degrau</h3><Levels network={network} /></section>}
       <div className="tabs rp-tabs">
-        {[["clients", "Clientes"], ["devices", `Aparelhos (${devices.length})`], ["network", `Revendas abaixo (${children.length})`], ["dns", "DNS e códigos"], ["ledger", "Créditos"], ["payments", "Pagamentos"]].map(([key, label]) => (
-          <button type="button" key={key} className={`tab ${view === key ? "active" : ""}`} onClick={() => setView(key)}>{label}</button>
+        {[["clients", "Clientes", "users"], ["devices", `Aparelhos (${devices.length})`, "tv"], ["network", `Revendas abaixo (${children.length})`, "network"], ["dns", "DNS e códigos", "server"], ["ledger", "Créditos", "coins"], ["payments", "Pagamentos", "qr-code"]].map(([key, label, icon]) => (
+          <button type="button" key={key} className={`tab ${view === key ? "active" : ""}`} onClick={() => setView(key)}><Icon name={icon} />{label}</button>
         ))}
       </div>
       {view === "clients" && <Clients base={base} id={id} canManage={can.manage} onChanged={loaded.reload} onMigrate={(macs) => { setPickedMacs(macs); setModal("migrate"); }} />}
@@ -130,6 +138,10 @@ export function AccountPanel({ base, id, can, isSuper, onBack, onOpen }) {
     </>
   );
 }
+
+/** Botões da ficha, separados por assunto; cada um com o ícone do que faz. */
+const Actions = ({ title, children }) => <div className="rp-actions"><span>{title}</span><div>{children}</div></div>;
+const Action = ({ icon, tone = "", onClick, children }) => <button type="button" className={`btn ${tone}`} onClick={onClick}><Icon name={icon} />{children}</button>;
 
 function Simple({ head, rows, empty }) {
   if (!rows.length) return <p className="muted">{empty}</p>;
@@ -551,17 +563,17 @@ export function Finance({ base, isSuper }) {
       {!d ? <p className="muted">Carregando…</p> : (
         <>
           <Stats>
-            <Stat label="Recebido no período" value={brl(d.sales.amountCents)} hint={`${d.sales.count} venda(s), ${d.sales.credits} crédito(s)`} />
-            <Stat label="Aguardando pagamento" value={brl(d.open.amountCents)} hint={`${d.open.count} pedido(s), ${d.open.claimed} para conferir`} />
-            <Stat label="Créditos gastos em painéis" value={d.credits.used} />
-            <Stat label="Créditos dados pelo admin" value={d.credits.added} hint={d.credits.removed ? `${d.credits.removed} retirado(s)` : "Sem venda registrada"} />
+            <Stat icon="wallet" tone="ok" label="Recebido no período" value={brl(d.sales.amountCents)} hint={`${d.sales.count} venda(s), ${d.sales.credits} crédito(s)`} />
+            <Stat icon="hourglass" tone="warn" label="Aguardando pagamento" value={brl(d.open.amountCents)} hint={`${d.open.count} pedido(s), ${d.open.claimed} para conferir`} />
+            <Stat icon="refresh-cw" label="Créditos gastos em painéis" value={d.credits.used} />
+            <Stat icon="plus" label="Créditos dados pelo admin" value={d.credits.added} hint={d.credits.removed ? `${d.credits.removed} retirado(s)` : "Sem venda registrada"} />
           </Stats>
           <Stats>
-            <Stat label="Contas" value={d.network.accounts} hint={`${d.network.masters} Master`} />
-            <Stat label="Ativas / teste" value={`${d.network.active} / ${d.network.trial}`} hint={`${d.network.expired} vencida(s), ${d.network.blocked} bloqueada(s)`} />
-            <Stat label="Clientes / aparelhos" value={`${d.network.clients} / ${d.network.devices}`} />
-            <Stat label="Mensalidade dos clientes" value={brl(d.network.clientsMonthlyCents)} hint="Previsão das revendas, não é seu caixa" />
-            <Stat label="Créditos em carteiras" value={d.network.creditsInWallets} />
+            <Stat icon="users" label="Contas" value={d.network.accounts} hint={`${d.network.masters} Master`} />
+            <Stat icon="circle-check" tone="ok" label="Ativas / teste" value={`${d.network.active} / ${d.network.trial}`} hint={`${d.network.expired} vencida(s), ${d.network.blocked} bloqueada(s)`} />
+            <Stat icon="tv" label="Clientes / aparelhos" value={`${d.network.clients} / ${d.network.devices}`} />
+            <Stat icon="wallet" label="Mensalidade dos clientes" value={brl(d.network.clientsMonthlyCents)} hint="Previsão das revendas, não é seu caixa" />
+            <Stat icon="coins" label="Créditos em carteiras" value={d.network.creditsInWallets} />
           </Stats>
           <h3>Vendas no período</h3>
           <Simple head={["Quando", "Conta", "Créditos", "Valor", "Forma"]} empty="Nenhuma venda no período." rows={d.statement.map((r) => [fmtDateTime(r.at), r.account, r.kind === "monthly" ? "Mensalidade" : r.credits, brl(r.amountCents), METHOD[r.method] || r.method])} />

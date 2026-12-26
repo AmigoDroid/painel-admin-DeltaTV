@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Empty, LoadError, Pager, Table, fmtDate, useDebounced, useList, useLoad } from "../ui.jsx";
-import { LEVEL_NAME, State, brl } from "./RevendaProShared.jsx";
+import { AccountIcon, Chip, LEVEL_ICON, LEVEL_NAME, State, brl } from "./RevendaProShared.jsx";
 import { Icon } from "./RevendaProIcons.jsx";
 
 const n = (value, one, many) => `${Number(value).toLocaleString("pt-BR")} ${Number(value) === 1 ? one : many}`;
@@ -16,6 +16,9 @@ function due(a) {
   if (days <= 0) return `Venceu em ${fmtDate(a.endsAt)}`;
   return `Vence em ${n(days, "dia", "dias")} · ${fmtDate(a.endsAt)}`;
 }
+
+/** Linha pequena com ícone na frente. */
+const Line = ({ icon, warn, children }) => <small className={warn ? "is-warn" : ""}><Icon name={icon} /><span>{children}</span></small>;
 
 /** Uma conta e, quando aberta, quem está logo abaixo dela (carrega só ao abrir). */
 function Node({ a, depth, base, isSuper, stamp, onOpen, inAccount }) {
@@ -31,34 +34,36 @@ function Node({ a, depth, base, isSuper, stamp, onOpen, inAccount }) {
           {has
             ? <button type="button" className={`rp-node-toggle ${open ? "is-open" : ""}`} aria-expanded={open} aria-label={open ? `Fechar a rede de ${a.name}` : `Ver quem está abaixo de ${a.name}`} onClick={() => setOpen(!open)}><Icon name="chevron-right" /></button>
             : <span className="rp-node-dot" aria-hidden="true" />}
+          <AccountIcon account={a} base={base} />
           <div>
             <button type="button" className="rp-node-name" onClick={() => onOpen(a.id)}>{a.name}</button>
-            <small>{LEVEL_NAME[a.level]} · {a.email}</small>
-            {extra.length > 0 && <small>{extra.join(" · ")}</small>}
+            <Line icon={LEVEL_ICON[a.level]}>{LEVEL_NAME[a.level]}</Line>
+            <small className="rp-node-mail" title={a.email}><Icon name="mail" /><span>{a.email}</span></small>
+            {extra.length > 0 && <Line icon="tag">{extra.join(" · ")}</Line>}
           </div>
         </div>
-        <div data-label="Situação"><State account={a} /><small>{due(a)}</small></div>
+        <div data-label="Situação"><State account={a} /><Line icon="calendar">{due(a)}</Line></div>
         <div data-label="Rede abaixo">
-          {has ? <><b>{n(net.resellers, "revenda", "revendas")}</b><small>em {n(net.depth, "degrau", "degraus")}: {net.levels.map((l) => `${l.depth}º:\u00a0${num(l.total)}`).join(" · ")}</small>
-            {net.levels.some((l) => l.late) && <small className="is-warn">{n(net.levels.reduce((sum, l) => sum + l.late, 0), "vencida", "vencidas")}</small>}</>
+          {has ? <><b><Icon name="users" />{n(net.resellers, "revenda", "revendas")}</b><Line icon="layers">{n(net.depth, "degrau", "degraus")} ({net.levels.map((l) => `${l.depth}º:\u00a0${num(l.total)}`).join(" · ")})</Line>
+            {net.levels.some((l) => l.late) && <Line icon="circle-alert" warn>{n(net.levels.reduce((sum, l) => sum + l.late, 0), "vencida", "vencidas")}</Line>}</>
             : <span className="muted">Sem revendas</span>}
         </div>
         <div data-label="Clientes e TVs">
-          <b>{a.clientLimit != null ? `${num(a.clients)} de ${a.clientLimit} clientes` : n(a.clients, "cliente", "clientes")}</b><small>{n(a.devices, "TV", "TVs")}</small>
-          {has && <small>na rede: {n(net.clients, "cliente", "clientes")}, {n(net.devices, "TV", "TVs")}{net.online > 0 && ` (${num(net.online)} online)`}</small>}
+          <b><Icon name="user" />{a.clientLimit != null ? `${num(a.clients)} de ${a.clientLimit} clientes` : n(a.clients, "cliente", "clientes")}</b><Line icon="tv">{n(a.devices, "TV", "TVs")}</Line>
+          {has && <Line icon="network">Rede: {n(net.clients, "cliente", "clientes")}, {n(net.devices, "TV", "TVs")}{net.online > 0 && ` (${num(net.online)} online)`}</Line>}
         </div>
         <div data-label="Créditos">
-          <b>{num(a.credits)}</b>
-          {has && <small>na rede: {num(net.credits)}</small>}
-          {a.priceCents != null && <small>paga {brl(a.priceCents)}{a.sellCents != null && ` · vende ${brl(a.sellCents)}`}</small>}
+          <b><Icon name="coins" />{n(a.credits, "crédito", "créditos")}</b>
+          {has && <Line icon="network">Rede: {num(net.credits)}</Line>}
+          {a.priceCents != null && <Line icon="tag">Paga {brl(a.priceCents)}{a.sellCents != null && ` · vende ${brl(a.sellCents)}`}</Line>}
         </div>
         <div data-label="Este mês">
           {a.month.bought || a.month.sold ? <>
-            {a.month.bought > 0 && <small>comprou <b>{num(a.month.bought)}</b> ({brl(a.month.boughtCents)})</small>}
-            {a.month.sold > 0 && <small>vendeu <b>{num(a.month.sold)}</b> ({brl(a.month.soldCents)})</small>}
+            {a.month.bought > 0 && <Line icon="arrow-down-left">Comprou <b>{num(a.month.bought)}</b> ({brl(a.month.boughtCents)})</Line>}
+            {a.month.sold > 0 && <Line icon="arrow-up-right">Vendeu <b>{num(a.month.sold)}</b> ({brl(a.month.soldCents)})</Line>}
           </> : <span className="muted">—</span>}
         </div>
-        <div className="rp-node-act"><button type="button" className="btn" onClick={() => onOpen(a.id)}>Gerenciar</button></div>
+        <div className="rp-node-act"><button type="button" className="btn" onClick={() => onOpen(a.id)}><Icon name="settings" />Gerenciar</button></div>
       </div>
       {open && <Children parent={a.id} depth={depth + 1} base={base} isSuper={isSuper} stamp={stamp} onOpen={onOpen} />}
     </>
@@ -79,7 +84,7 @@ function Children({ parent, depth, stamp, base, ...props }) {
   </>;
 }
 
-const Head = () => <div className="rp-node-head" aria-hidden="true"><span>Conta</span><span>Situação</span><span>Rede abaixo</span><span>Clientes e TVs</span><span>Créditos</span><span>Este mês</span><span /></div>;
+const Head = () => <div className="rp-node-head" aria-hidden="true">{[["briefcase", "Conta"], ["shield-check", "Situação"], ["network", "Rede abaixo"], ["tv", "Clientes e TVs"], ["coins", "Créditos"], ["trending-up", "Este mês"]].map(([icon, label]) => <span key={label}><Icon name={icon} />{label}</span>)}<span /></div>;
 
 /** Quem está abaixo de uma conta (usado na ficha). */
 export const Below = ({ parent, ...props }) => <div className="card rp-tree"><Head /><Children parent={parent} depth={0} inAccount {...props} /></div>;
@@ -94,28 +99,28 @@ export function Levels({ network }) {
     <Table>
       <thead><tr><th>Degrau</th><th>Revendas</th><th>Ativas</th><th>Em teste</th><th>Vencidas</th><th>Bloqueadas</th><th>Clientes</th><th>TVs</th><th>Online</th><th>Créditos</th></tr></thead>
       <tbody>
-        {network.levels.map((l) => <tr key={l.depth}><td><b>{l.depth}º degrau</b></td>{cells(l)}</tr>)}
-        {network.levels.length > 1 && <tr className="rp-total"><td><b>Rede toda</b></td>{cells(Object.fromEntries(keys.map((k) => [k, sum(k)])))}</tr>}
+        {network.levels.map((l) => <tr key={l.depth}><td><span className="rp-step"><Icon name={LEVEL_ICON[Math.min(l.depth, 2)]} /><b>{l.depth}º degrau</b></span></td>{cells(l)}</tr>)}
+        {network.levels.length > 1 && <tr className="rp-total"><td><span className="rp-step"><Icon name="network" /><b>Rede toda</b></span></td>{cells(Object.fromEntries(keys.map((k) => [k, sum(k)])))}</tr>}
       </tbody>
     </Table>
   );
 }
 
 function Summary({ data: s, state, onState }) {
-  const cell = (label, value, hint, key) => {
-    const inside = <><span>{label}</span><b>{num(value)}</b><small>{hint || "\u00a0"}</small></>;
+  const cell = (icon, tone, label, value, hint, key) => {
+    const inside = <><span><Chip icon={icon} tone={tone} />{label}</span><b>{num(value)}</b><small>{hint || "\u00a0"}</small></>;
     return key ? <button type="button" key={label} className={state === key ? "is-on" : ""} aria-pressed={state === key} title="Mostrar só estas" onClick={() => onState(state === key ? "" : key)}>{inside}</button> : <div key={label}>{inside}</div>;
   };
   return (
     <div className="card rp-sum">
-      {cell("Revendas", s.total, `${n(s.masters, "Master", "Masters")} no topo · até ${n(s.depth, "degrau", "degraus")}`)}
-      {cell("Ativas", s.active, "painel em dia", "active")}
-      {cell("Em teste", s.trial, "teste grátis", "trial")}
-      {cell("Vencem em 7 dias", s.expiring, "hora de cobrar", "expiring")}
-      {cell("Vencidas", s.late, s.blocked ? `e ${n(s.blocked, "bloqueada", "bloqueadas")}` : "carência ou desativadas", "late")}
-      {cell("Clientes", s.clients, "de todas as revendas")}
-      {cell("TVs", s.devices, `${num(s.online)} online agora`)}
-      {cell("Créditos na rede", s.credits, "saldo de todas as contas")}
+      {cell("network", "", "Revendas", s.total, `${n(s.masters, "Master", "Masters")} no topo · até ${n(s.depth, "degrau", "degraus")}`)}
+      {cell("circle-check", "ok", "Ativas", s.active, "painel em dia", "active")}
+      {cell("hourglass", "info", "Em teste", s.trial, "teste grátis", "trial")}
+      {cell("calendar", "warn", "Vencem em 7 dias", s.expiring, "hora de cobrar", "expiring")}
+      {cell("circle-alert", "bad", "Vencidas", s.late, s.blocked ? `e ${n(s.blocked, "bloqueada", "bloqueadas")}` : "carência ou desativadas", "late")}
+      {cell("users", "", "Clientes", s.clients, "de todas as revendas")}
+      {cell("tv", "", "TVs", s.devices, `${num(s.online)} online agora`)}
+      {cell("coins", "", "Créditos na rede", s.credits, "saldo de todas as contas")}
     </div>
   );
 }

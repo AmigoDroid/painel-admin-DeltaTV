@@ -1,12 +1,55 @@
 /** Peças usadas pelas telas do Revenda Pro. */
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { API_URL, api } from "../api.js";
 import { Badge, Modal, useAction } from "../ui.jsx";
 import { Icon } from "./RevendaProIcons.jsx";
 
 /** Número em destaque, no formato do painel Revenda Pro. */
-export const Stat = ({ label, value, hint }) => (
-  <div className="rp-stat"><span>{label}</span><b>{value}</b><small>{hint || "\u00a0"}</small></div>
+export const Stat = ({ label, value, hint, icon, tone = "" }) => (
+  <div className="rp-stat"><span>{icon && <Chip icon={icon} tone={tone} />}{label}</span><b>{value}</b><small>{hint || "\u00a0"}</small></div>
 );
+/** Ícone num quadradinho com a cor do assunto: ok, info, warn, bad ou a cor do painel. */
+export const Chip = ({ icon, tone = "" }) => <i className={`rp-chip ${tone && `is-${tone}`}`}><Icon name={icon} /></i>;
+/** Ícone de cada degrau: coroa no topo, maleta na revenda, pessoa daí para baixo. */
+export const LEVEL_ICON = ["crown", "briefcase", "user"];
+
+/* Fotos de perfil: pedidas de uma vez para todas as contas da tela e guardadas enquanto o painel está aberto. */
+const photos = new Map(); const waiting = new Map(); let timer = null;
+function loadPhoto(base, id, version, done) {
+  const key = `${id}:${version}`;
+  if (photos.has(key)) return done(photos.get(key));
+  waiting.set(key, { base, id, done: [...(waiting.get(key)?.done ?? []), done] });
+  timer ??= setTimeout(() => {
+    timer = null;
+    const jobs = [...waiting.entries()]; waiting.clear();
+    for (let i = 0; i < jobs.length; i += 50) {
+      const part = jobs.slice(i, i + 50);
+      api(`${base}/photos`, { method: "POST", body: { ids: [...new Set(part.map(([, j]) => j.id))] } }).then(
+        ({ data }) => { for (const x of data) photos.set(`${x.id}:${x.photo}`, x.image); for (const [k, j] of part) j.done.forEach((fn) => fn(photos.get(k) ?? null)); }, () => {});
+    }
+  }, 30);
+  return undefined;
+}
+
+/** Ícone da revenda: a logo que ela colocou no painel; sem logo, a foto de perfil; sem foto, a inicial do nome. */
+export function AccountIcon({ account, base, size = 38 }) {
+  const { logoUrl, photo } = account.icon ?? {};
+  const [image, setImage] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let on = true;
+    setImage(null);
+    if (photo && (!logoUrl || failed)) loadPhoto(base, account.id, photo, (src) => { if (on) setImage(src); });
+    return () => { on = false; };
+  }, [base, account.id, photo, logoUrl, failed]);
+  const src = logoUrl && !failed ? new URL(logoUrl, API_URL).href : image;
+  const tone = [...account.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 6; // a mesma conta tem sempre a mesma cor
+  return (
+    <span className={`rp-icon tone-${tone} ${src ? "has-image" : ""}`} style={{ "--size": `${size}px` }} aria-hidden="true">
+      {src ? <img src={src} alt="" onError={() => (logoUrl && !failed ? setFailed(true) : setImage(null))} /> : (account.name || "?").trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
 export const Stats = ({ children }) => <div className="rp-stats">{children}</div>;
 
 /** Cartão com título e ícone. */
