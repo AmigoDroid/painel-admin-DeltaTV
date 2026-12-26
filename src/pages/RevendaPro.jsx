@@ -7,7 +7,7 @@ import { api, getAuth } from "../api.js";
 import { AccountPanel, Finance, Legacy } from "./RevendaProControl.jsx";
 import { Tickets } from "./RevendaProTickets.jsx";
 import { PartnerMigration } from "./RevendaProPartnerMigration.jsx";
-import { Card, FormModal, LEVEL_NAME, State, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
+import { Card, FormModal, LEVEL_NAME, State, TierEditor, StepRule, ruleToForm, ruleFromForm, ruleValid, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
 import { Icon, Sprite } from "./RevendaProIcons.jsx";
 import "./revenda-pro.css";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDateTime, toCents, useAction, useDebounced, useList, useLoad, useUi } from "../ui.jsx";
@@ -325,11 +325,17 @@ function SettingsForm({ base, isSuper, initial }) {
   });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const [tiers, setTiers] = useState(() => tiersToForm(initial.priceTiers));
+  const [rule, setRule] = useState(() => ruleToForm({ mode: initial.stepMode, value: initial.stepValue, maxCents: initial.maxPriceCents }));
+  const [free, setFree] = useState(Boolean(initial.resellerPricing));
+  const priceCents = toCents(form.price) || 0;
+  const ruleOk = ruleValid(rule, toCents, priceCents, free);
   const save = async (event) => {
     event.preventDefault();
     setBusy(true);
+    const step = ruleFromForm(rule, toCents);
     await run(() => api(`${base}/settings`, { method: "PUT", body: {
-      priceCents: toCents(form.price), masterFeeCents: toCents(form.fee), priceTiers: tiersFromForm(tiers, toCents), trialDays: Number(form.trialDays), trialClientLimit: Number(form.trialClientLimit), minCredits: Number(form.minCredits),
+      priceCents: toCents(form.price), masterFeeCents: toCents(form.fee), priceTiers: tiersFromForm(tiers, toCents),
+      stepMode: step.mode, stepValue: step.value, maxPriceCents: step.maxCents, resellerPricing: free, trialDays: Number(form.trialDays), trialClientLimit: Number(form.trialClientLimit), minCredits: Number(form.minCredits),
       graceDays: Number(form.graceDays), supportContact: form.supportContact.trim(),
     } }), "Regras salvas.");
     setBusy(false);
@@ -340,15 +346,22 @@ function SettingsForm({ base, isSuper, initial }) {
       <p className="muted">{isSuper
         ? "Valem para a rede DeltaTV e para as redes de Admin que ainda não salvaram as próprias."
         : "Preços e regras só da sua rede, separados da rede DeltaTV. Até você salvar, ela segue os valores mostrados."}</p>
-      <Field label="Valor do crédito (R$)" hint="Quanto uma revenda paga por 1 crédito de quem está acima. 1 crédito = 1 mês do painel de uma revenda abaixo dela."><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
+      <Field label="Valor do crédito (R$)" hint={rule.mode === "off" ? "Quanto uma revenda paga por 1 crédito de quem está acima. 1 crédito = 1 mês do painel de uma revenda abaixo dela." : "Quanto o Master principal paga a você por 1 crédito. Para baixo, sobe conforme os degraus."}><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
       <TierEditor rows={tiers} onChange={setTiers} toCents={toCents} />
+      <div className="rp-tiers">
+        <strong>Preço na rede, degrau por degrau</strong>
+        <p className="muted">Você vende por um valor e ele sobe em cada degrau: a diferença é o lucro de quem vende.{tiers.length > 0 ? " As faixas por quantidade sobem junto." : ""}</p>
+        <StepRule form={rule} onChange={setRule} toCents={toCents} base={priceCents} fee={toCents(form.fee)} needsCap={free} />
+        <label className="rp-check"><input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} />
+          <span>Liberar todas as revendas para mudar o próprio lucro<small className="muted">Desligado, você ainda pode liberar uma por uma, em Contas. Ninguém passa do preço máximo.</small></span></label>
+      </div>
       <Field label="Compra mínima de créditos" hint="Vale para toda a rede, em qualquer nível, na compra e no repasse de créditos. 1 = sem mínimo. Não vale para mensalidade nem renovação."><input type="number" min="1" max="1000" value={form.minCredits} onChange={set("minCredits")} required /></Field>
       <Field label="Mensalidade do painel (R$)" hint="Valor que toda revenda paga a quem está acima para manter o próprio painel (o Master principal paga a você). Os créditos têm outro valor."><input inputMode="decimal" value={form.fee} onChange={set("fee")} required /></Field>
       <Field label="Dias de teste grátis"><input type="number" min="1" max="30" value={form.trialDays} onChange={set("trialDays")} required /></Field>
       <Field label="Ativações no teste" hint="Limite de aparelhos e de clientes de quem está em teste."><input type="number" min="1" max="1000" value={form.trialClientLimit} onChange={set("trialClientLimit")} required /></Field>
       <Field label="Dias de carência depois de vencer"><input type="number" min="0" max="27" value={form.graceDays} onChange={set("graceDays")} required /></Field>
       <Field label="Contato do suporte" hint="Aparece na ajuda do painel Revenda Pro (WhatsApp, e-mail ou link)."><input value={form.supportContact} onChange={set("supportContact")} maxLength={200} /></Field>
-      <div className="actions"><button className="btn primary" disabled={busy || !tiersValid(tiers, toCents)}>{busy ? "Salvando…" : "Salvar"}</button></div>
+      <div className="actions"><button className="btn primary" disabled={busy || !tiersValid(tiers, toCents) || !ruleOk}>{busy ? "Salvando…" : "Salvar"}</button></div>
     </form>
   );
 }

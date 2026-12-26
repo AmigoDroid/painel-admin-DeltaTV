@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDate, fmtDateTime, useAction, useDebounced, useList, useLoad, useUi, toCents } from "../ui.jsx";
-import { FormModal, LEVEL_NAME, State, Stat, Stats, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
+import { FormModal, LEVEL_NAME, State, Stat, Stats, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid, StepRule, ruleToForm, ruleFromForm, ruleValid } from "./RevendaProShared.jsx";
 
 const KIND = { topup: "Compra", panel_renewal: "Renovação de painel", transfer_in: "Recebidos", transfer_out: "Repassados", adjust: "Ajuste do admin" };
 const METHOD = { pix_key: "Chave Pix", mercadopago: "Mercado Pago", infinitepay: "InfinitePay", platform: "Pix da plataforma" };
@@ -61,6 +61,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
           {can.money && <>
             {a.isTop && a.role === "master" && <button type="button" className={`btn ${a.houseAccount ? "primary" : ""}`} onClick={toggleHouse}>{a.houseAccount ? "✓ Minha conta (desmarcar)" : "Marcar como minha conta"}</button>}
             <button type="button" className="btn" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</button>
+            {(a.role === "master" || a.isTop) && <button type="button" className="btn" onClick={() => setModal("networkPrice")}>Preço na rede</button>}
             {a.isTop && <button type="button" className="btn" onClick={() => setModal("appRenew")}>Renovação pelo app</button>}
             <button type="button" className="btn" onClick={() => setModal("credits")}>Injetar créditos</button>
             <button type="button" className="btn" onClick={() => setModal("months")}>Liberar meses</button>
@@ -75,6 +76,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       <Stats>
         <Stat label="Créditos" value={a.credits} />
         <Stat label="Valor do crédito" value={brl(a.priceCents)} hint={[a.customPriceCents != null || a.customPriceTiers ? "Combinado" : "Padrão do painel", ...(a.priceTiers ?? []).map((t) => `${t.min}+: ${brl(t.priceCents)}`)].join(" · ")} />
+        {a.selling && <Stat label="Vende o crédito por" value={brl(a.selling.sellCents)} hint={`Lucro de ${brl(Math.max(0, a.selling.sellCents - a.selling.costCents))} · ${a.selling.markup ? "definido por ela" : "padrão da rede"}${a.selling.canEdit ? " · pode mudar" : ""}`} />}
         <Stat label="Já comprou em créditos" value={brl(finance.creditsBoughtCents)} />
         <Stat label="Mensalidade" value={a.houseAccount ? "Isenta" : brl(a.monthlyFeeCents)} hint={a.houseAccount ? "Conta própria" : `${a.customFeeCents != null ? "Combinada" : "Padrão"}${a.appRenew?.addonCents ? ` · inclui ${brl(a.appRenew.addonCents)} da renovação pelo app` : ""} · já pagou ${brl(finance.feesPaidCents)}`} />
         <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
@@ -114,6 +116,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       {modal === "migrate" && <Migrate account={a} base={base} isSuper={isSuper} initialMacs={pickedMacs} onClose={() => { setModal(null); setPickedMacs([]); }} onDone={() => { setPickedMacs([]); done(); }} />}
       {modal === "status" && <Status account={a} base={base} below={children.length} onClose={() => setModal(null)} onDone={done} />}
       {modal === "price" && <Price account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
+      {modal === "networkPrice" && <NetworkPrice account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "appRenew" && <AppRenew account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "credits" && <Credits account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
       {modal === "months" && <Months account={a} base={base} onClose={() => setModal(null)} onDone={done} />}
@@ -408,6 +411,49 @@ function Price({ base, account, ...modal }) {
         <p className="muted">Com preço ou faixa combinados, as faixas padrão deixam de valer para esta conta.</p>
       </>}
       <p className="muted">É o que esta conta paga a quem está acima dela. Pedidos já gerados mantêm o valor antigo.</p>
+    </FormModal>
+  );
+}
+
+/** Quem pode mudar o próprio lucro e, na conta do topo, a regra de degraus da árvore dela. */
+function NetworkPrice({ base, account, ...modal }) {
+  const settings = useLoad(() => api(`${base}/settings`), [base]);
+  const s = settings.data;
+  const [can, setCan] = useState(account.networkPrice?.canPrice == null ? "" : String(account.networkPrice.canPrice));
+  const [own, setOwn] = useState(Boolean(account.networkPrice?.rule));
+  const [rule, setRule] = useState(() => ruleToForm(account.networkPrice?.rule ?? { mode: "fixed", value: 0, maxCents: null }));
+  const [reset, setReset] = useState(false);
+  const allowed = can === "" ? Boolean(s?.resellerPricing) : can === "true";
+  const markup = account.selling?.markup;
+  const describe = (r) => (r.stepMode === "off" ? "mesmo preço para todos" : `+ ${r.stepMode === "fixed" ? brl(r.stepValue) : `${(r.stepValue / 100).toLocaleString("pt-BR")}%`} por degrau, no máximo ${brl(r.maxPriceCents)}`);
+  return (
+    <FormModal title={`Preço na rede · ${account.name}`} submitLabel="Salvar" success="Preço da rede salvo." {...modal}
+      valid={Boolean(s) && (!own || !account.isTop || ruleValid(rule, toCents, account.priceCents, allowed))}
+      onSubmit={() => api(`${base}/accounts/${account.id}/network-price`, { method: "PUT", body: {
+        canPrice: can === "" ? null : can === "true", ...(account.isTop ? { rule: own ? ruleFromForm(rule, toCents) : null } : {}), ...(reset ? { resetMarkup: true } : {}),
+      } })}>
+      {settings.error ? <LoadError error={settings.error} onRetry={settings.reload} /> : !s ? <p className="muted">Carregando…</p> : <>
+        <p className="muted">Esta conta paga <b>{brl(account.priceCents)}</b> por crédito{account.selling ? <> e vende por <b>{brl(account.selling.sellCents)}</b></> : null}.</p>
+        <Field label="Esta revenda pode mudar o próprio lucro?" hint="Ela muda só o preço que cobra de quem está logo abaixo, sem passar do preço máximo.">
+          <select value={can} onChange={(e) => setCan(e.target.value)}>
+            <option value="">Seguir a regra da rede ({s.resellerPricing ? "liberado" : "bloqueado"})</option>
+            <option value="true">Sim, liberar</option>
+            <option value="false">Não, bloquear</option>
+          </select>
+        </Field>
+        {markup && <label className="rp-check"><input type="checkbox" checked={reset} onChange={(e) => setReset(e.target.checked)} />
+          <span>Apagar o lucro que ela definiu ({markup.mode === "fixed" ? brl(markup.value) : `${(markup.value / 100).toLocaleString("pt-BR")}%`})<small className="muted">Volta ao padrão da rede.</small></span></label>}
+        {account.isTop && <>
+          <Field label="Degraus desta rede" hint="Vale para todas as revendas abaixo deste Master, em qualquer nível.">
+            <select value={own ? "own" : ""} onChange={(e) => setOwn(e.target.value === "own")}>
+              <option value="">Usar a regra geral ({describe(s)})</option>
+              <option value="own">Regra só para esta rede</option>
+            </select>
+          </Field>
+          {own && <StepRule form={rule} onChange={setRule} toCents={toCents} base={account.priceCents} fee={s.masterFeeCents} needsCap={allowed} />}
+        </>}
+        <p className="muted">Pedidos já gerados mantêm o valor antigo.</p>
+      </>}
     </FormModal>
   );
 }

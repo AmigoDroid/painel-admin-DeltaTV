@@ -84,3 +84,51 @@ export function TierEditor({ rows, onChange, toCents }) {
     </div>
   );
 }
+
+/* ---------- Degraus do preço do crédito ---------- */
+const addMarkup = (cents, { mode, value }) => (mode === "fixed" ? cents + value : mode === "percent" ? Math.round((cents * (10_000 + value)) / 10_000) : cents);
+export const STEP_MODES = [["off", "Mesmo preço para toda a rede"], ["fixed", "Somar um valor fixo (R$)"], ["percent", "Somar uma porcentagem (%)"]];
+const LADDER = ["Você vende para o Master", "Master vende para a revenda", "Revenda vende para a de baixo", "4º degrau", "5º degrau", "6º degrau"];
+
+/** Regra no formulário (texto) e de volta para o servidor (centavos ou centésimos de %). */
+export const ruleToForm = ({ mode, value, maxCents }) => ({ mode: mode || "off", value: value ? money(value) : "", max: money(maxCents) });
+export const ruleFromForm = (f, toCents) => ({ mode: f.mode, value: f.mode === "off" ? 0 : toCents(f.value) || 0, maxCents: f.max.trim() ? toCents(f.max) : null });
+export function ruleValid(f, toCents, base, needsCap) {
+  const r = ruleFromForm(f, toCents);
+  const capOk = r.maxCents == null ? !(f.max.trim() || r.mode !== "off" || needsCap) : r.maxCents >= base && r.maxCents <= 1_000_000;
+  return capOk && (r.mode === "off" || (r.value > 0 && r.value <= 1_000_000));
+}
+
+/** Regra dos degraus com a prévia de quanto cada um paga e ganha. `base` = o que o topo paga; `fee` = mensalidade do painel. */
+export function StepRule({ form, onChange, toCents, base, fee, needsCap }) {
+  const set = (key) => (e) => onChange({ ...form, [key]: e.target.value });
+  const rule = ruleFromForm(form, toCents);
+  const cap = rule.maxCents ?? Infinity;
+  const on = form.mode !== "off";
+  const prices = [];
+  if (base > 0) for (let i = 0; i < LADDER.length; i += 1) prices.push(Math.min(i ? (on ? addMarkup(prices[i - 1], rule) : base) : base, cap));
+  const over = fee > 0 ? prices.findIndex((p) => p > fee) : -1;
+  return (
+    <div className="rp-steps">
+      <label className="rp-steps-field">Quanto o crédito sobe em cada degrau
+        <select value={form.mode} onChange={set("mode")}>{STEP_MODES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+      </label>
+      {on && <label className="rp-steps-field">{form.mode === "fixed" ? "Lucro por crédito (R$)" : "Lucro por crédito (%)"}
+        <input inputMode="decimal" value={form.value} onChange={set("value")} placeholder={form.mode === "fixed" ? "Ex.: 2,00" : "Ex.: 10"} required />
+        <small className="muted">É o ganho de quem vende, em cada crédito.{form.mode === "percent" ? " A porcentagem é sobre o que a própria revenda pagou." : ""}</small>
+      </label>}
+      {(on || needsCap || form.max.trim()) && <label className="rp-steps-field">Preço máximo do crédito (R$)
+        <input inputMode="decimal" value={form.max} onChange={set("max")} placeholder="Ex.: 20,00" />
+        <small className="muted">Proteção: o crédito nunca passa deste valor em nenhum degrau.</small>
+        {rule.maxCents != null && rule.maxCents < base && <small className="rp-steps-bad">Não pode ser menor que o valor do crédito ({brl(base)}).</small>}
+      </label>}
+      {on && rule.value > 0 && prices.length > 0 && <div className="table-wrap"><table className="rp-steps-table">
+        <thead><tr><th>Degrau</th><th>Paga por crédito</th><th>Lucro de quem vende</th></tr></thead>
+        <tbody>{prices.map((p, i) => (
+          <tr key={LADDER[i]}><td>{LADDER[i]}</td><td><b>{brl(p)}</b>{p === cap && <small className="muted"> máximo</small>}</td><td>{i ? brl(p - prices[i - 1]) : "—"}</td></tr>
+        ))}</tbody>
+      </table></div>}
+      {on && over > 0 && <p className="rp-steps-warn">Atenção: neste ponto o crédito ({brl(prices[over])}) passa da mensalidade do painel ({brl(fee)}). Quem renovar uma revenda abaixo recebe {brl(fee)} e gasta um crédito que custou mais. Aumente a mensalidade ou diminua o preço máximo.</p>}
+    </div>
+  );
+}

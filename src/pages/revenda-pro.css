@@ -101,3 +101,14 @@ body.rp-open :is(.rp, .modal) .btn .icon { color: inherit; stroke: currentColor;
 :is(.rp, body.rp-open .modal) .rp-tier input { width: 100%; }
 :is(.rp, body.rp-open .modal) .rp-tier > span { flex: 1 1 120px; padding-bottom: 10px; }
 body.rp-open :is(.rp, .modal) textarea { width: 100%; box-sizing: border-box; padding: 10px; font: inherit; resize: vertical; }
+
+/* Degraus do preço do crédito */
+.rp-steps{display:grid;gap:12px;margin:10px 0}
+.rp-steps-field{display:grid;gap:6px}
+.rp-steps-table{width:100%;font-size:13.5px}
+.rp-steps-table td,.rp-steps-table th{white-space:nowrap}
+.rp-steps-bad{color:var(--bad,#ff8a8a)}
+.rp-steps-warn{margin:0;padding:10px 12px;border-radius:10px;border:1px solid rgba(245,180,60,.45);background:rgba(245,180,60,.1);font-size:13.5px;line-height:1.45}
+.rp-check{display:flex;gap:10px;align-items:flex-start;margin:12px 0;cursor:pointer}
+.rp-check input{width:18px;height:18px;flex:none;margin:2px 0 0}
+.rp-check span{display:grid;gap:3px}
