@@ -347,11 +347,11 @@ function SettingsForm({ base, isSuper, initial }) {
         ? "Valem para a rede DeltaTV e para as redes de Admin que ainda não salvaram as próprias."
         : "Preços e regras só da sua rede, separados da rede DeltaTV. Até você salvar, ela segue os valores mostrados."}</p>
       <Field label="Valor do crédito (R$)" hint={rule.mode === "off" ? "Quanto uma revenda paga por 1 crédito de quem está acima. 1 crédito = 1 mês do painel de uma revenda abaixo dela." : "Quanto o Master principal paga a você por 1 crédito. Para baixo, sobe conforme os degraus."}><input inputMode="decimal" value={form.price} onChange={set("price")} required /></Field>
-      <TierEditor rows={tiers} onChange={setTiers} toCents={toCents} />
+      <TierEditor rows={tiers} onChange={setTiers} toCents={toCents} base={priceCents} was={initial.priceCents} />
       <div className="rp-tiers">
         <strong>Preço na rede, degrau por degrau</strong>
         <p className="muted">Você vende por um valor e ele sobe em cada degrau: a diferença é o lucro de quem vende.{tiers.length > 0 ? " As faixas por quantidade sobem junto." : ""}</p>
-        <StepRule form={rule} onChange={setRule} toCents={toCents} base={priceCents} fee={toCents(form.fee)} needsCap={free} />
+        <StepRule form={rule} onChange={setRule} toCents={toCents} base={priceCents} tiers={tiersFromForm(tiers, toCents)} fee={toCents(form.fee)} needsCap={free} />
         <label className="rp-check"><input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} />
           <span>Liberar todas as revendas para mudar o próprio lucro<small className="muted">Desligado, você ainda pode liberar uma por uma, em Contas. Ninguém passa do preço máximo.</small></span></label>
       </div>

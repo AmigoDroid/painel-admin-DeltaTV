@@ -63,7 +63,12 @@ export function tiersValid(rows, toCents) {
     new Set(tiers.map((t) => t.min)).size === tiers.length;
 }
 
-export function TierEditor({ rows, onChange, toCents }) {
+/** `base` = valor de 1 crédito: mostra o desconto de cada faixa e avisa quando ela ficou para trás de uma mudança de preço. */
+export function TierEditor({ rows, onChange, toCents, base = 0, was = 0 }) {
+  // Mudou o valor de 1 crédito e as faixas continuam as mesmas: oferece subir (ou descer) junto, na mesma proporção.
+  const [seen] = useState(() => JSON.stringify(rows.map((r) => [r.min, r.price])));
+  const stale = was > 0 && base > 0 && was !== base && rows.length > 0 && JSON.stringify(rows.map((r) => [r.min, r.price])) === seen;
+  const follow = () => onChange(rows.map((r) => ({ ...r, price: money(Math.max(100, Math.round((toCents(r.price) || 0) * base / was))) })));
   const set = (key, field) => (e) => onChange(rows.map((r) => (r.key === key ? { ...r, [field]: e.target.value } : r)));
   return (
     <div className="rp-tiers">
@@ -76,10 +81,13 @@ export function TierEditor({ rows, onChange, toCents }) {
             <label>A partir de<input type="number" min="2" max="1000" value={row.min} onChange={set(row.key, "min")} /></label>
             <label>Cada crédito (R$)<input inputMode="decimal" value={row.price} onChange={set(row.key, "price")} /></label>
             <span className="muted">{Number(row.min) >= 2 && cents > 0 ? `${row.min} = ${brl(cents * Number(row.min))}` : "—"}</span>
+            {base > 0 && cents > 0 && <small className={cents > base ? "rp-steps-bad" : "muted"}>{cents > base ? `Mais caro que comprar 1 (${brl(base)})` : cents === base ? "Igual a comprar 1" : `${Math.round((1 - cents / base) * 100)}% mais barato que 1 crédito`}</small>}
             <button type="button" className="btn danger" onClick={() => onChange(rows.filter((r) => r.key !== row.key))}>Remover</button>
           </div>
         );
       })}
+      {stale && <div className="rp-steps-warn">Você mudou o valor de 1 crédito de {brl(was)} para {brl(base)}, mas as faixas continuam com o preço antigo.{" "}
+        <button type="button" className="btn" onClick={follow}>Ajustar as faixas junto</button></div>}
       {rows.length < 20 && <button type="button" className="btn" onClick={() => onChange([...rows, { key: crypto.randomUUID(), min: "", price: "" }])}>Adicionar faixa</button>}
     </div>
   );
@@ -100,13 +108,14 @@ export function ruleValid(f, toCents, base, needsCap) {
 }
 
 /** Regra dos degraus com a prévia de quanto cada um paga e ganha. `base` = o que o topo paga; `fee` = mensalidade do painel. */
-export function StepRule({ form, onChange, toCents, base, fee, needsCap }) {
+export function StepRule({ form, onChange, toCents, base, tiers = [], fee, needsCap }) {
   const set = (key) => (e) => onChange({ ...form, [key]: e.target.value });
   const rule = ruleFromForm(form, toCents);
   const cap = rule.maxCents ?? Infinity;
   const on = form.mode !== "off";
-  const prices = [];
-  if (base > 0) for (let i = 0; i < LADDER.length; i += 1) prices.push(Math.min(i ? (on ? addMarkup(prices[i - 1], rule) : base) : base, cap));
+  const climb = (start) => LADDER.reduce((list, _, i) => [...list, Math.min(i && on ? addMarkup(list[i - 1], rule) : start, cap)], []);
+  const prices = base > 0 ? climb(base) : [];
+  const columns = tiers.filter((t) => t.min >= 2 && t.priceCents > 0).sort((x, y) => x.min - y.min).map((t) => ({ min: t.min, prices: climb(t.priceCents) }));
   const over = fee > 0 ? prices.findIndex((p) => p > fee) : -1;
   return (
     <div className="rp-steps">
@@ -123,11 +132,12 @@ export function StepRule({ form, onChange, toCents, base, fee, needsCap }) {
         {rule.maxCents != null && rule.maxCents < base && <small className="rp-steps-bad">Não pode ser menor que o valor do crédito ({brl(base)}).</small>}
       </label>}
       {on && rule.value > 0 && prices.length > 0 && <div className="table-wrap"><table className="rp-steps-table">
-        <thead><tr><th>Degrau</th><th>Paga por crédito</th><th>Lucro de quem vende</th></tr></thead>
+        <thead><tr><th>Degrau</th><th>{columns.length ? "1 crédito" : "Paga por crédito"}</th>{columns.map((c) => <th key={c.min}>{c.min} ou mais</th>)}<th>{columns.length ? "Lucro" : "Lucro de quem vende"}</th></tr></thead>
         <tbody>{prices.map((p, i) => (
-          <tr key={LADDER[i]}><td>{LADDER[i]}</td><td><b>{brl(p)}</b>{p === cap && <small className="muted"> máximo</small>}</td><td>{i ? brl(p - prices[i - 1]) : "—"}</td></tr>
+          <tr key={LADDER[i]}><td>{LADDER[i]}</td><td><b>{brl(p)}</b>{p === cap && <small className="muted"> máximo</small>}</td>{columns.map((c) => <td key={c.min}><b>{brl(c.prices[i])}</b>{c.prices[i] === cap && <small className="muted"> máximo</small>}</td>)}<td>{i ? brl(p - prices[i - 1]) : "—"}</td></tr>
         ))}</tbody>
       </table></div>}
+      {on && columns.length > 0 && <small className="muted">Valores de cada crédito, conforme a quantidade da compra. O lucro é o de 1 crédito.</small>}
       {on && over > 0 && <p className="rp-steps-warn">Atenção: neste ponto o crédito ({brl(prices[over])}) passa da mensalidade do painel ({brl(fee)}). Quem renovar uma revenda abaixo recebe {brl(fee)} e gasta um crédito que custou mais. Aumente a mensalidade ou diminua o preço máximo.</p>}
     </div>
   );

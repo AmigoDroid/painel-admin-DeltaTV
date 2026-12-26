@@ -407,7 +407,8 @@ function Price({ base, account, ...modal }) {
         <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Padrão do painel" />
       </Field>
       {master && <>
-        <TierEditor rows={tiers} onChange={setTiers} toCents={toCents} />
+        <TierEditor rows={tiers} onChange={setTiers} toCents={toCents} base={cents(value) ?? account.priceCents} was={account.customPriceCents ?? 0} />
+        {!account.isTop && <p className="muted">Com o preço em degraus ligado, o valor combinado nunca faz a revenda de cima vender por menos do que pagou.</p>}
         <p className="muted">Com preço ou faixa combinados, as faixas padrão deixam de valer para esta conta.</p>
       </>}
       <p className="muted">É o que esta conta paga a quem está acima dela. Pedidos já gerados mantêm o valor antigo.</p>
@@ -450,7 +451,7 @@ function NetworkPrice({ base, account, ...modal }) {
               <option value="own">Regra só para esta rede</option>
             </select>
           </Field>
-          {own && <StepRule form={rule} onChange={setRule} toCents={toCents} base={account.priceCents} fee={s.masterFeeCents} needsCap={allowed} />}
+          {own && <StepRule form={rule} onChange={setRule} toCents={toCents} base={account.priceCents} tiers={account.priceTiers ?? []} fee={s.masterFeeCents} needsCap={allowed} />}
         </>}
         <p className="muted">Pedidos já gerados mantêm o valor antigo.</p>
       </>}
