@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.js";
-import { Empty, LoadError, Modal, Pager, Table, fmtDate, fmtDateTime, fmtMoney, useAction, useList, useLoad } from "../ui.jsx";
+import { Empty, LoadError, Pager, Table, fmtDate, fmtDateTime, fmtMoney, useAction, useList, useLoad } from "../ui.jsx";
 import "./balance.css";
 
 /* Balanço financeiro. A mesma tela para os dois lados: o Admin vê a rede dele; o superadmin vê a DeltaTV ou escolhe um Admin. */
@@ -106,8 +106,6 @@ function Overview({ d, months, period, setPeriod, admin, own, openPayer, goTo })
   const by = new Map((months || []).map((m) => [m.month, m])); const twelve = Array.from({ length: 12 }, (_, i) => shift(stop, i - 11));
   const bars = twelve.map((m) => { const r = by.get(m) || { in: 0, share: 0, paid: 0, count: 0, payers: 0 }; return { key: m, label: shortMonth(m), title: cap(monthName(m)), parts: partsOf(admin, r, own), note: r.count ? `${plural(r.count, "pagamento", "pagamentos")} de ${plural(r.payers, "conta", "contas")}` : "Nada entrou" }; });
   const legend = partsOf(admin, { in: 0, share: 0, paid: 0 }, own).map((p) => [p.name, p.color]);
-  const dayCount = Math.round((Date.parse(d.to) - Date.parse(d.from)) / 86_400_000) + 1; const dayMap = new Map(d.days.map((x) => [x.day, x]));
-  const days = dayCount <= 62 ? Array.from({ length: dayCount }, (_, i) => { const k = new Date(Date.parse(d.from) + i * 86_400_000).toISOString().slice(0, 10); const v = dayMap.get(k); return { key: k, label: String(Number(k.slice(8))), title: brDay(k), parts: [{ name: "Entrou", color: C1, value: v?.amount || 0 }], note: v ? plural(v.count, "pagamento", "pagamentos") : "Nada entrou" }; }) : null;
   const a = d.account; const keep = inn.amount - a.share; const who = own ? "você" : "o Admin";
   return <div className="bl-stack">
     <section className="cc-card bl-hero">
@@ -119,30 +117,24 @@ function Overview({ d, months, period, setPeriod, admin, own, openPayer, goTo })
       {admin ? <>
         <Tile label={`Fica com ${who}`} value={fmtMoney(keep)} hint="o que entrou menos a parte da DeltaTV" />
         <Tile label="Parte da DeltaTV" value={fmtMoney(a.share)} hint={`Regra: ${ruleText(a.rule)}`} />
-        <Tile label="Pago à DeltaTV" value={fmtMoney(a.paid)} hint="Pix confirmados no período" onClick={() => goTo("entries", { flow: "out" })} />
+        <Tile label="Pago à DeltaTV" value={fmtMoney(a.paid)} hint="Pix confirmados no período" onClick={() => goTo("statement", { flow: "out" })} />
         <Tile label={a.balance < 0 ? "Crédito com a DeltaTV" : "Falta pagar à DeltaTV"} value={fmtMoney(Math.abs(a.balance))} tone={a.balance > 0 ? "warn" : "ok"} hint="saldo de hoje, somando todos os meses" />
       </> : <>
-        <Tile label="Veio dos Admins" value={fmtMoney(inn.fromAdmins)} hint="Pix pagos à DeltaTV" onClick={() => goTo("entries", { flow: "in", category: "admin_payment" })} />
+        <Tile label="Veio dos Admins" value={fmtMoney(inn.fromAdmins)} hint="Pix pagos à DeltaTV" onClick={() => goTo("statement", { flow: "in", category: "admin_payment" })} />
         <Tile label="Vendas diretas" value={fmtMoney(inn.amount - inn.fromAdmins)} hint={inn.credits ? `inclui ${plural(inn.credits, "crédito vendido", "créditos vendidos")}` : "créditos, painéis, licenças e faturas"} />
         <Tile label="Admins ainda devem" value={fmtMoney(a.balance)} tone={a.balance > 0 ? "warn" : "ok"} hint="saldo de hoje, somando todos os meses" onClick={() => goTo("admins")} />
-        <Tile label="Aguardando pagamento" value={fmtMoney(d.pending.amount)} hint={d.pending.count ? `${plural(d.pending.count, "cobrança aberta", "cobranças abertas")}${d.pending.check ? `, ${d.pending.check} para conferir` : ""}` : "nenhuma cobrança aberta agora"} />
+        <Tile label="Aguardando pagamento" value={fmtMoney(d.pending.amount)} hint={d.pending.count ? `${plural(d.pending.count, "cobrança aberta", "cobranças abertas")}${d.pending.check ? `, ${d.pending.check} para conferir` : ""}` : "nenhuma cobrança aberta agora"} onClick={() => goTo("statement")} />
       </>}
     </div>
     <div className="bl-grid two">
       <div className="bl-colstack">
       <Card title="Quem mais pagou" sub={cap(titleOf(period))} right={d.top.length > 0 && <button type="button" className="cc-link" onClick={() => goTo("payers")}>Ver todos</button>}><Ranked avatar onPick={openPayer} empty="Ninguém pagou neste período." rows={d.top.map((x) => ({ key: x.key, name: x.name, value: x.amount, hint: [plural(x.count, "pagamento", "pagamentos"), x.credits && plural(x.credits, "crédito", "créditos")].filter(Boolean).join(" · ") }))} /></Card>
-      <Card title="Caminho do dinheiro" sub="Cada degrau é separado: o mesmo dinheiro pode passar por mais de um, por isso não se somam."><ul className="bl-path">
-        <li><span><b>De revenda para revenda</b><small>{admin ? `dentro da rede, sem passar por ${who}` : "vendas dentro das redes"}</small></span><strong>{fmtMoney(t.network.amount)}</strong></li>
-        <li className={admin ? "on" : ""}><span><b>{admin ? `Da rede para ${who}` : "Das redes para os Admins"}</b><small>{plural(admin ? inn.count : t.admins.count, "pagamento", "pagamentos")}</small></span><strong>{fmtMoney(admin ? inn.amount : t.admins.amount)}</strong></li>
-        <li className={admin ? "" : "on"}><span><b>{admin ? (own ? "De você para a DeltaTV" : "Do Admin para a DeltaTV") : "Para a DeltaTV"}</b><small>{admin ? plural(t.out.count, "pagamento", "pagamentos") : "Admins e vendas diretas"}</small></span><strong>{fmtMoney(admin ? t.out.amount : inn.amount)}</strong></li></ul></Card>
       </div>
       <div className="bl-colstack">
-      <Card title="O que compraram" sub="Do maior valor para o menor"><Ranked empty="Nada foi comprado neste período." onPick={(k) => goTo("entries", { flow: "in", category: k })} rows={d.categories.map((x) => ({ key: x.category, name: categoryName(x.category), value: x.amount, hint: [plural(x.count, "pagamento", "pagamentos"), x.credits && plural(x.credits, "crédito", "créditos")].filter(Boolean).join(" · ") }))} /></Card>
+      <Card title="O que compraram" sub="Do maior valor para o menor"><Ranked empty="Nada foi comprado neste período." onPick={(k) => goTo("statement", { flow: "in", category: k })} rows={d.categories.map((x) => ({ key: x.category, name: categoryName(x.category), value: x.amount, hint: [plural(x.count, "pagamento", "pagamentos"), x.credits && plural(x.credits, "crédito", "créditos")].filter(Boolean).join(" · ") }))} /></Card>
       <Card title="Como pagaram" sub="Meio de pagamento"><Split empty="Nenhum pagamento neste período." parts={d.methods.map((m) => ({ name: methodName(m.method), color: METHOD_COLOR[m.method] || "var(--bl-other)", value: m.amount, hint: plural(m.count, "pagamento", "pagamentos") }))} /></Card>
-        {days && <Card title="Dia a dia" sub={`Quanto entrou em cada dia de ${titleOf(period)}`}><Columns items={days} height={130} every={dayCount > 16 ? 5 : 1} label="Quanto entrou em cada dia" /></Card>}
       </div>
     </div>
-    {d.pending.items.length > 0 && <Card title="Aguardando pagamento agora" sub={`${plural(d.pending.count, "cobrança", "cobranças")}, ${fmtMoney(d.pending.amount)}. Não entra no total até ser confirmado.`}><ul className="bl-wait">{d.pending.items.map((x) => <li key={x.source + x.id}><Person name={x.payer} email={x.description} /><Method m={x.method} /><span className={`cc-pill ${STATUS[x.status][1]}`}>{STATUS[x.status][0]}</span><b>{fmtMoney(x.amountCents)}</b></li>)}</ul></Card>}
   </div>;
 }
 
@@ -154,24 +146,78 @@ function Search({ value, onChange, placeholder }) {
   useEffect(() => { if (first.current) { first.current = false; return undefined; } const t = setTimeout(() => onChange(text.trim()), 350); return () => clearTimeout(t); }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   return <input type="search" aria-label="Buscar" placeholder={placeholder} maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />;
 }
-const EntryRows = ({ rows, admin, own, openPayer }) => rows.map((e) => <tr key={e.source + e.id} className={e.status === "refunded" ? "bl-off" : ""}>
-  <td>{fmtDateTime(e.paidAt)}</td><td>{openPayer ? <button type="button" className="bl-namebtn" onClick={() => openPayer(e.payerKey)}>{e.payerName}</button> : e.payerName}{e.payerEmail && <div className="muted">{e.payerEmail}</div>}</td>
-  <td>{e.description || categoryName(e.category)}<div className="muted">{categoryName(e.category)}</div></td><td><Method m={e.method} /><div className="muted">{e.confirmedBy ? `Confirmado por ${e.confirmedBy}` : `Nº ${String(e.reference || "").slice(0, 18)}`}</div></td>
-  <td>{own && admin && e.flow === "in" ? "Você" : e.receiverName}</td><td className="bl-money"><b>{fmtMoney(e.amountCents)}</b>{e.status === "refunded" && <div className="error">Devolvido</div>}</td></tr>);
-const ENTRY_HEAD = <thead><tr><th>Data</th><th>Quem pagou</th><th>O que comprou</th><th>Meio de pagamento</th><th>Quem recebeu</th><th className="bl-money">Valor</th></tr></thead>;
 
-function Entries({ base, scope, range, preset, admin, own, openPayer }) {
-  const list = useList(`${base}/entries`, { ...scope, ...range, flow: "in", category: "", method: "", status: "", q: "", pageSize: 25, ...preset }); const p = list.params; const f = (k) => (v) => list.filter({ [k]: v });
-  return <><div className="toolbar"><Search value={p.q} onChange={f("q")} placeholder="Buscar nome, e-mail ou número" /><Select label="Quem recebeu" all="Todo o movimento" value={p.flow} onChange={f("flow")} options={flowOptions(admin, own)} />
-    <Select label="O que comprou" all="Tudo que compraram" value={p.category} onChange={f("category")} options={Object.entries(CATEGORY)} /><Select label="Meio de pagamento" all="Todos os meios" value={p.method} onChange={f("method")} options={Object.entries(METHOD).slice(0, 4)} /><Select label="Situação" all="Pagos e devolvidos" value={p.status} onChange={f("status")} options={[["paid", "Só pagos"], ["refunded", "Só devolvidos"]]} /></div>
-    <Table>{ENTRY_HEAD}<tbody>{EntryRows({ rows: list.data, admin, own, openPayer })}</tbody></Table><Empty loading={list.loading} error={list.error} count={list.data.length} /><Pager meta={list.meta} onPage={list.setPage} /></>;
+/* ---------- extrato ---------- */
+const months = (n) => plural(n, "mês", "meses"); const credits = (n) => plural(Math.abs(n), "crédito", "créditos");
+/** O que aconteceu, em uma frase: "Loja X [renovou o painel por 1 mês]". */
+function action(x) {
+  const d = x.description || "";
+  switch (x.category) {
+    case "credits": return `comprou ${credits(x.credits)}`;
+    case "panel": return `renovou o painel por ${months(x.quantity)}`;
+    case "admin_payment": return "pagou a DeltaTV";
+    case "plan": return `pagou: ${d.charAt(0).toLowerCase()}${d.slice(1)}`;
+    case "manual": return `comprou: ${d}`;
+    case "invoice": return `pagou a ${d.toLowerCase()}`;
+    case "one_off": return "pagou uma cobrança avulsa";
+    case "white_label": return `pagou o ${d.replace(/^App/, "app")}`;
+    case "license": case "stock": return `comprou ${d.toLowerCase()}`;
+    case "renew": return `renovou o painel de ${x.toName} por ${months(x.quantity)}`;
+    case "transfer": return `repassou ${credits(x.credits)} para ${x.toName}`;
+    case "adjust": return x.credits > 0 ? `adicionou ${credits(x.credits)} para ${x.toName}` : `retirou ${credits(x.credits)} de ${x.toName}`;
+    default: return d.toLowerCase();
+  }
+}
+const dayTitle = (d) => { const t = todayBR(); const y = new Date(Date.parse(t) - 86_400_000).toISOString().slice(0, 10); const long = new Date(`${d}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }); return d === t ? `Hoje, ${long.split(", ")[1]}` : d === y ? `Ontem, ${long.split(", ")[1]}` : cap(long); };
+const hour = (v) => new Date(v).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+
+function Line({ x, own, admin, person, open }) {
+  const money = x.kind === "money"; const back = x.status === "refunded"; const mine = own && x.flow === "in"; const paidOut = admin && x.flow === "out" && !person;
+  const tone = !money || back ? "" : person ? (x.toKey === person ? "in" : "out") : x.flow === "in" ? "in" : paidOut ? "out" : "";
+  const sign = tone === "out" ? "−" : "+"; const to = mine ? "você" : x.toName; const who = own && x.flow === "out" ? "Você" : x.fromName;
+  const facts = [["Data e hora", fmtDateTime(x.at)], ["Quem fez", [x.fromName, x.fromEmail].filter(Boolean).join(" · ")], [money ? "Quem recebeu" : "Para quem", `${x.toName}${x.toLayer === "admin" ? " (Admin da rede)" : x.toLayer === "reseller" && money ? " (revenda que vendeu)" : ""}`],
+    money && ["Valor", fmtMoney(x.amountCents)], money && x.credits > 0 && ["Preço de cada crédito", fmtMoney(Math.round(x.amountCents / x.credits))], x.until && ["Painel válido até", fmtDate(x.until)], !money && x.credits !== 0 && ["Créditos", String(x.credits)], x.category === "renew" && x.credits === 0 && ["Créditos", "Não gastou (conta própria)"],
+    x.method && ["Meio de pagamento", methodName(x.method)], money && ["Confirmado por", x.confirmedBy || (x.method === "manual" ? "Lançado à mão" : "Confirmação automática")], x.description && x.category === "adjust" && ["Motivo", x.description], x.category === "admin_payment" && x.description && ["Observação", x.description], x.reference && ["Número", x.reference], ["Rede", x.network || "DeltaTV"]].filter(Boolean);
+  const name = x.fromKey && x.fromKey !== person ? <button type="button" className="bl-namebtn" onClick={(e) => { e.preventDefault(); open(x.fromKey); }}>{who}</button> : <b>{who}</b>;
+  return <li><details className={`bx-line ${tone}${back ? " back" : ""}`}><summary>
+    <span className="bl-ava" aria-hidden="true">{initials(x.fromName)}</span>
+    <span className="bx-what"><span>{name} {action(x)}</span><small>{hour(x.at)}{x.method && <> · {methodName(x.method)}</>}{!money && (x.category === "adjust" ? " · ajuste de saldo" : " · com créditos")}{!admin && x.network && <> · {/^rede/i.test(x.network) ? x.network : `rede ${x.network}`}</>}{x.until && <> · válido até {fmtDate(x.until)}</>}</small></span>
+    <span className="bx-value">{money ? <><b>{back ? "" : `${sign} `}{fmtMoney(x.amountCents)}</b><small>{back ? "devolvido" : <>para {x.toKey?.startsWith("p:") && x.toKey !== person ? <button type="button" className="bl-namebtn" onClick={(e) => { e.preventDefault(); open(x.toKey); }}>{to}</button> : to}</>}</small></> : <><b>{x.credits === 0 ? "sem custo" : credits(x.credits)}</b><small>{x.category === "renew" ? `do saldo de ${x.fromName}` : x.category === "transfer" ? `saiu de ${x.fromName}` : x.credits > 0 ? "entrou no saldo" : "saiu do saldo"}</small></>}</span>
+  </summary><dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></details></li>;
+}
+
+function Statement({ base, scope, range, preset, admin, own, title }) {
+  const [f, setF] = useState({ kind: "", flow: "", category: "", method: "", status: "", person: "", q: "", ...preset }); const [page, setPage] = useState(1);
+  const [state, setState] = useState({ rows: [], days: {}, head: null, loading: true, error: "" }); const [again, setAgain] = useState(0); const seq = useRef(0); const [more, setMore] = useState(false);
+  const change = (c) => { setPage(1); setF((v) => ({ ...v, ...c })); }; const key = JSON.stringify(f);
+  useEffect(() => {
+    const n = ++seq.current; setState((s) => ({ ...s, loading: true, error: "" }));
+    api(`${base}/statement`, { query: { ...scope, ...range, ...f, page, pageSize: 40 } }).then((d) => { if (n === seq.current) setState((s) => ({ rows: page === 1 ? d.data : [...s.rows, ...d.data.filter((x) => !s.rows.some((y) => y.id === x.id))], days: page === 1 ? d.days : { ...s.days, ...d.days }, head: page === 1 ? d : { ...s.head, meta: d.meta }, loading: false, error: "" })); })
+      .catch((e) => { if (n === seq.current) setState((s) => ({ ...s, loading: false, error: e.message })); });
+  }, [key, page, again]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { rows, days, head } = state; const t = head?.totals; const groups = []; for (const x of rows) { if (groups.at(-1)?.day !== x.day) groups.push({ day: x.day, items: [] }); groups.at(-1).items.push(x); }
+  const open = (person) => { change({ person, flow: "", category: "", q: "" }); window.scrollTo({ top: 0, behavior: "smooth" }); }; const wait = head?.pending; const active = [f.category, f.method, f.status, f.kind].filter(Boolean).length;
+  const sums = !t ? [] : f.person ? [["Pagou", t.personPaid], ["Recebeu", t.personGot]] : admin ? [[own ? "Entrou para você" : "Entrou para o Admin", t.in, "in"], [own ? "Você pagou à DeltaTV" : "Pagou à DeltaTV", t.out, "out"], ["Entre revendas", t.network]] : [["Entrou na DeltaTV", t.in, "in"], ["Entrou para os Admins", t.admins], ["Entre revendas", t.network]];
+  return <section className="bx">
+    <div className="bx-tools"><Search key={f.person} value={f.q} onChange={(q) => change({ q })} placeholder="Buscar revenda, e-mail ou número" />
+      <Select label="Quem recebeu" all="Todo o movimento" value={f.flow} onChange={(flow) => change({ flow })} options={flowOptions(admin, own)} /><button type="button" className="btn" aria-expanded={more} onClick={() => setMore((v) => !v)}>Filtros{active ? ` (${active})` : ""}</button></div>
+    {more && <div className="bx-tools"><Select label="Dinheiro ou créditos" all="Dinheiro e créditos" value={f.kind} onChange={(kind) => change({ kind })} options={[["money", "Só dinheiro"], ["credit", "Só créditos"]]} /><Select label="O que foi" all="Tudo" value={f.category} onChange={(category) => change({ category })} options={[...Object.entries(CATEGORY), ["renew", "Renovação com créditos"], ["transfer", "Repasse de créditos"], ["adjust", "Ajuste de créditos"]]} />
+      <Select label="Meio de pagamento" all="Todos os meios" value={f.method} onChange={(method) => change({ method })} options={Object.entries(METHOD).slice(0, 4)} /><Select label="Situação" all="Pagos e devolvidos" value={f.status} onChange={(status) => change({ status })} options={[["paid", "Só pagos"], ["refunded", "Só devolvidos"]]} /></div>}
+    {f.person && <div className="bx-person"><Person name={head?.person?.name || "…"} email="Tudo que esta conta pagou e recebeu" /><button type="button" className="btn sm" onClick={() => change({ person: "" })}>Voltar ao extrato completo</button></div>}
+    <div className="bx-sums" aria-live="polite"><p>{cap(title)}</p>{sums.map(([l, v, tone]) => <div key={l}><small>{l}</small><b className={v ? tone || "" : ""}>{fmtMoney(v)}</b></div>)}</div>
+    {wait?.count > 0 && <details className="bx-wait"><summary><b>{plural(wait.count, "pagamento aguardando", "pagamentos aguardando")}</b><span>{fmtMoney(wait.amount + wait.reviewAmount)}{wait.check > 0 && ` · ${wait.check} para conferir`}</span></summary><ul>{wait.items.map((x) => <li key={x.source + x.id}><span><b>{x.payer}</b> {x.description}<small>{methodName(x.method)} · {fmtDateTime(x.at)}</small></span><span className={`cc-pill ${STATUS[x.status][1]}`}>{STATUS[x.status][0]}</span><b>{fmtMoney(x.amountCents)}</b></li>)}</ul></details>}
+    {state.error && <LoadError error={state.error} onRetry={() => setAgain((n) => n + 1)} />}
+    {groups.map((g) => <div key={g.day} className={`bx-day${state.loading && page === 1 ? " bl-busy" : ""}`}><header><h3>{dayTitle(g.day)}</h3><span>{days[g.day]?.count ? `${plural(days[g.day].count, "pagamento", "pagamentos")} · ${fmtMoney(days[g.day].amount)}` : "só créditos"}</span></header><ul>{g.items.map((x) => <Line key={x.id} x={x} own={own} admin={admin} person={f.person} open={open} />)}</ul></div>)}
+    {!rows.length && (state.loading ? <div className="bl-skel" style={{ height: 320 }} /> : !state.error && <p className="bl-none">Nada aconteceu neste período{f.q || active || f.flow || f.person ? " com esses filtros" : ""}.</p>)}
+    {head && rows.length < head.meta.total && <button type="button" className="btn bx-more" disabled={state.loading} onClick={() => setPage((n) => n + 1)}>{state.loading ? "Carregando…" : `Mostrar mais (${(head.meta.total - rows.length).toLocaleString("pt-BR")})`}</button>}
+  </section>;
 }
 function Payers({ base, scope, range, admin, own, openPayer }) {
   const list = useList(`${base}/payers`, { ...scope, ...range, flow: "in", q: "", pageSize: 25 });
   return <><div className="toolbar"><Search value="" onChange={(q) => list.filter({ q })} placeholder="Buscar por nome ou e-mail" /><Select label="Quem recebeu" all="Todo o movimento" value={list.params.flow} onChange={(flow) => list.filter({ flow })} options={flowOptions(admin, own)} /></div>
     <Table><thead><tr><th>Quem pagou</th><th>O que comprou</th><th>Como pagou</th><th className="bl-money">Pagamentos</th><th className="bl-money">Créditos</th><th>Último</th><th className="bl-money">Total</th><th /></tr></thead>
       <tbody>{list.data.map((r) => <tr key={r.key}><td><Person name={r.name} email={r.email} /></td><td>{r.categories.map(categoryName).join(", ")}</td><td>{r.methods.map((m) => <div key={m}><Method m={m} /></div>)}</td><td className="bl-money">{r.count}</td><td className="bl-money">{r.credits || "—"}</td><td>{fmtDate(r.lastAt)}</td><td className="bl-money"><b>{fmtMoney(r.amount)}</b></td>
-        <td className="actions"><button type="button" className="btn sm" onClick={() => openPayer(r.key)}>Ver ficha</button></td></tr>)}</tbody></Table><Empty loading={list.loading} error={list.error} count={list.data.length} /><Pager meta={list.meta} onPage={list.setPage} /></>;
+        <td className="actions"><button type="button" className="btn sm" onClick={() => openPayer(r.key)}>Ver extrato</button></td></tr>)}</tbody></Table><Empty loading={list.loading} error={list.error} count={list.data.length} /><Pager meta={list.meta} onPage={list.setPage} /></>;
 }
 function Credits({ base, scope, range, admin }) {
   const list = useList(`${base}/credits`, { ...scope, ...range, q: "", pageSize: 25 });
@@ -195,22 +241,11 @@ function Admins({ range, see }) {
       <td className="actions"><button type="button" className="btn sm" onClick={() => see(r.id)}>Ver balanço</button></td></tr>)}</tbody></Table>
     <Empty loading={!load.data && !load.error} count={rows.length} />{rows.length > 1 && <p className="muted">No período: recebido {fmtMoney(sum("received"))}, parte da DeltaTV {fmtMoney(sum("share"))}, pago {fmtMoney(sum("paid"))}.</p>}</>;
 }
-function PayerCard({ base, scope, id, admin, own, onClose }) {
-  const load = useLoad(() => api(`${base}/payer`, { query: { ...scope, key: id } }), [id]); const p = load.data; const now = todayBR().slice(0, 7);
-  const months = p && Array.from({ length: 12 }, (_, i) => { const m = shift(now, i - 11); const r = p.months.find((x) => x.month === m); return { key: m, label: shortMonth(m), title: cap(monthName(m)), parts: [{ name: "Pagou", color: C1, value: r?.amount || 0 }], note: r ? plural(r.count, "pagamento", "pagamentos") : "Não pagou" }; });
-  return <Modal wide title="Ficha de quem paga" onClose={onClose}>{load.error && <LoadError error={load.error} onRetry={load.reload} />}{!p ? !load.error && <div className="bl-skel" style={{ height: 320 }} /> : <div className="bl-file">
-    <Person name={p.name} email={p.email} />
-    <div className="bl-facts"><div><small>Já pagou</small><b>{fmtMoney(p.amount)}</b></div><div><small>Pagamentos</small><b>{p.count}</b></div><div><small>Créditos comprados</small><b>{p.credits || "—"}</b></div><div><small>Primeiro</small><b>{fmtDate(p.firstAt)}</b></div><div><small>Último</small><b>{fmtDate(p.lastAt)}</b></div></div>
-    <h4>Últimos 12 meses</h4><Columns items={months} height={120} label="Quanto pagou em cada mês" />
-    <div className="bl-grid two flat"><div><h4>O que comprou</h4><Ranked rows={p.categories.map((c) => ({ key: c.category, name: categoryName(c.category), value: c.amount, hint: plural(c.count, "pagamento", "pagamentos") }))} empty="Nada ainda." /></div><div><h4>Como pagou</h4><Split empty="Nada ainda." parts={p.methods.map((m) => ({ name: methodName(m.method), color: METHOD_COLOR[m.method] || "var(--bl-other)", value: m.amount }))} /></div></div>
-    <h4>Últimos pagamentos</h4><Table>{ENTRY_HEAD}<tbody>{EntryRows({ rows: p.recent, admin, own })}</tbody></Table></div>}</Modal>;
-}
-
 /* ---------- planilha ---------- */
 const cell = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(,\d+)?$/.test(s)) s = `'${s}`; return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 export function toCsv(rows) {
-  const head = ["Data", "Quem pagou", "E-mail", "Quem recebeu", "Tipo", "O que comprou", "Créditos", "Meio de pagamento", "Número", "Confirmado por", "Situação", "Valor (R$)"];
-  const lines = rows.map((e) => [new Date(e.paidAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).replace(",", ""), e.payerName, e.payerEmail, e.receiverName, categoryName(e.category), e.description, e.credits || "", methodName(e.method), e.reference, e.confirmedBy, e.status === "refunded" ? "Devolvido" : "Pago", (e.amountCents / 100).toFixed(2).replace(".", ",")]);
+  const head = ["Data", "Quem fez", "O que fez", "Para quem", "Valor (R$)", "Créditos", "Meio de pagamento", "Situação", "Rede", "E-mail", "Número", "Confirmado por"];
+  const lines = rows.map((x) => [new Date(x.at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).replace(",", ""), x.fromName, action(x), x.toName, x.kind === "money" ? (x.amountCents / 100).toFixed(2).replace(".", ",") : "", x.credits || "", x.method ? methodName(x.method) : "Créditos", x.status === "refunded" ? "Devolvido" : "Pago", x.network || "DeltaTV", x.fromEmail, x.reference, x.confirmedBy]);
   return "\uFEFF" + [head, ...lines].map((l) => l.map(cell).join(";")).join("\r\n");
 }
 
@@ -220,34 +255,33 @@ function Balance({ superadmin }) {
   const [viewed, setViewed] = useState(""); const admin = !superadmin || Boolean(viewed); const own = !superadmin;
   const scope = useMemo(() => (viewed ? { adminId: viewed } : {}), [viewed]);
   const [period, setPeriod] = useState(() => ({ kind: "month", month: todayBR().slice(0, 7) })); const range = rangeOf(period);
-  const [tab, setTab] = useState({ id: "home", preset: {} }); const [payer, setPayer] = useState(null); const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState({ id: "statement", preset: {} }); const [busy, setBusy] = useState(false);
   const people = useLoad(() => (superadmin ? api("/admin/balance/admins", { query: rangeOf({ kind: "month", month: todayBR().slice(0, 7) }) }) : Promise.resolve(null)), [superadmin]);
   // Cada resposta leva de quem é e de qual período: ao trocar de Admin, os números do anterior nunca aparecem com o nome do novo.
   const data = useLoad(async () => ({ viewed, period, d: await api(`${base}/overview`, { query: { ...scope, ...range } }) }), [base, viewed, range.from, range.to]);
   const months = useLoad(async () => ({ viewed, rows: (await api(`${base}/months`, { query: scope })).data }), [base, viewed]); const monthRows = months.data?.viewed === viewed ? months.data.rows : null;
   const kept = useRef(null); if (data.data) kept.current = data.data; const shown = kept.current?.viewed === viewed ? kept.current : null; // troca de mês sem a tela piscar
   const run = useAction(); const goTo = (id, preset = {}) => { setTab({ id, preset }); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const see = (id) => { setViewed(id); setTab({ id: "home", preset: {} }); };
+  const see = (id) => { setViewed(id); setTab({ id: "statement", preset: {} }); };
   const exportCsv = async () => {
     setBusy(true);
     await run(async () => {
       const r = await api(`${base}/export`, { query: { ...scope, ...range } });
       const url = URL.createObjectURL(new Blob([toCsv(r.data)], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = url; a.download = `balanco-${range.from}-a-${range.to}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000);
-      if (r.truncated) throw new Error(`A planilha traz os ${r.data.length} pagamentos mais recentes de ${r.total}. Escolha um período menor para baixar todos.`);
+      if (r.truncated) throw new Error(`A planilha traz os ${r.data.length} lançamentos mais recentes de ${r.total}. Escolha um período menor para baixar todos.`);
     }, "Planilha baixada.");
     setBusy(false);
   };
-  const tabs = [["home", "Visão geral"], ["entries", "Movimentações"], ["payers", "Quem pagou"], ["credits", "Créditos"], ...(superadmin && !viewed ? [["admins", "Admins"]] : []), ["months", "Mês a mês"]];
-  const key = `${viewed}|${range.from}|${range.to}|${JSON.stringify(tab.preset)}`; const props = { base, scope, range, admin, own, openPayer: setPayer };
+  const tabs = [["statement", "Extrato"], ["home", "Resumo"], ["payers", "Quem pagou"], ["credits", "Créditos"], ...(superadmin && !viewed ? [["admins", "Admins"]] : []), ["months", "Mês a mês"]];
+  const key = `${viewed}|${range.from}|${range.to}|${JSON.stringify(tab.preset)}`; const props = { base, scope, range, admin, own, openPayer: (person) => goTo("statement", { person }) };
   return <div className="bl">
-    <div className="page-head bl-head"><div><h2>Balanço financeiro</h2><p className="muted">{own ? "Tudo que entrou da sua rede, quem pagou, o que comprou e a sua conta com a DeltaTV." : viewed ? "É exatamente a tela que este Admin vê." : "Tudo que a DeltaTV recebeu e o que cada Admin recebeu da rede dele."}</p></div>
+    <div className="page-head bl-head"><div><h2>Balanço financeiro</h2><p className="muted">{own ? "Quem pagou, o que comprou e para quem foi o dinheiro, na sua rede inteira." : viewed ? "É exatamente a tela que este Admin vê." : "Quem pagou, o que comprou e para quem foi o dinheiro, em todas as redes."}</p></div>
       <button type="button" className="btn" disabled={busy} onClick={exportCsv}>{busy ? "Gerando…" : "Baixar planilha"}</button></div>
     <div className="bl-bar-top"><PeriodPicker value={period} onChange={setPeriod} />{superadmin && <label className="bl-who">Ver <select value={viewed} onChange={(e) => see(e.target.value)}><option value="">DeltaTV (geral)</option>{(people.data?.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}</div>
     <div className="tabs" role="tablist" aria-label="Partes do balanço">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab.id === k} className={`tab ${tab.id === k ? "active" : ""}`} onClick={() => setTab({ id: k, preset: {} })}>{l}</button>)}</div>
-    {tab.id === "home" && <>{data.error && <LoadError error={data.error} onRetry={data.reload} />}{shown ? <div className={data.data ? "" : "bl-busy"}><Overview d={shown.d} period={shown.period} months={monthRows} setPeriod={setPeriod} admin={admin} own={own} openPayer={setPayer} goTo={goTo} /></div> : !data.error && <div className="bl-stack" aria-label="Carregando"><div className="bl-skel" style={{ height: 270 }} /><div className="bl-skel" style={{ height: 110 }} /><div className="bl-skel" style={{ height: 260 }} /></div>}</>}
-    {tab.id === "entries" && <Entries key={key} preset={tab.preset} {...props} />}{tab.id === "payers" && <Payers key={key} {...props} />}{tab.id === "credits" && <Credits key={key} {...props} />}{tab.id === "admins" && <Admins range={range} see={see} />}
-    {tab.id === "months" && (months.error ? <LoadError error={months.error} onRetry={months.reload} /> : <Months rows={monthRows} admin={admin} own={own} open={(m) => { setPeriod({ kind: "month", month: m }); goTo("home"); }} />)}
-    {payer && <PayerCard id={payer} base={base} scope={scope} admin={admin} own={own} onClose={() => setPayer(null)} />}
+    {tab.id === "home" && <>{data.error && <LoadError error={data.error} onRetry={data.reload} />}{shown ? <div className={data.data ? "" : "bl-busy"}><Overview d={shown.d} period={shown.period} months={monthRows} setPeriod={setPeriod} admin={admin} own={own} openPayer={(person) => goTo("statement", { person })} goTo={goTo} /></div> : !data.error && <div className="bl-stack" aria-label="Carregando"><div className="bl-skel" style={{ height: 270 }} /><div className="bl-skel" style={{ height: 110 }} /><div className="bl-skel" style={{ height: 260 }} /></div>}</>}
+    {tab.id === "statement" && <Statement key={key} preset={tab.preset} title={titleOf(period)} {...props} />}{tab.id === "payers" && <Payers key={key} {...props} />}{tab.id === "credits" && <Credits key={key} {...props} />}{tab.id === "admins" && <Admins range={range} see={see} />}
+    {tab.id === "months" && (months.error ? <LoadError error={months.error} onRetry={months.reload} /> : <Months rows={monthRows} admin={admin} own={own} open={(m) => { setPeriod({ kind: "month", month: m }); goTo("statement"); }} />)}
   </div>;
 }
 export default function SuperadminBalance() { return <Balance superadmin />; }
