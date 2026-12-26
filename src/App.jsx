@@ -40,6 +40,7 @@ import PaymentGateways from "./pages/PaymentGateways.jsx";
 import NetworkFinance from "./pages/NetworkFinance.jsx";
 import NetworkFinanceSuperadmin from "./pages/NetworkFinanceSuperadmin.jsx";
 import PayDeltaTv, { AdminPaymentsOverview } from "./pages/AdminPayments.jsx";
+import { useUpdate } from "./update.js";
 import SuperadminBalance, { AdminBalance } from "./pages/Balance.jsx";
 import MySales, { AdminSalesOverview } from "./pages/AdminSales.jsx";
 import GlobalSettings from "./pages/GlobalSettings.jsx";
@@ -638,6 +639,7 @@ function Shell({ user }) {
     // Reavaliar menus, deep links e página aberta ao receber permissões novas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissionsFingerprint, user.role]);
+  const newVersion = useUpdate();
   const [open, setOpen] = useState(false); // gaveta do menu em tela pequena
   const [moreTools, setMoreTools] = useState(() =>
     EXTRA_GROUPS.some((g) => g.items.includes(page)),
@@ -710,8 +712,11 @@ function Shell({ user }) {
       if (single) return go(menuItems[0]);
       if (isOpen) return setExpanded(null);
       setExpanded(g.id);
-      // Na gaveta (celular) a categoria só mostra os itens: abrir uma tela aqui fecharia a gaveta antes da escolha.
-      if (open) {
+      // Na gaveta e em qualquer toque (celular, tablet ou "versão para computador") a categoria só mostra os itens:
+      // abrir uma tela aqui tiraria o menu da frente antes da escolha. Com o mouse, já abre a primeira tela.
+      const pointer = event.nativeEvent?.pointerType;
+      const touch = pointer ? pointer !== "mouse" : Boolean(window.matchMedia?.("(any-pointer: coarse)").matches);
+      if (open || touch) {
         const head = event.currentTarget;
         requestAnimationFrame(() => head.parentElement?.scrollIntoView?.({ block: "nearest" }));
         return undefined;
@@ -872,6 +877,12 @@ function Shell({ user }) {
           <UserMenu user={user} onAccount={() => go("conta")} />
         </div>
         <main className="content">
+          {newVersion && (
+            <div className="card" role="status" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
+              <span>O painel foi atualizado e tem novidades.</span>
+              <button type="button" className="btn primary" onClick={() => window.location.reload()}>Atualizar agora</button>
+            </div>
+          )}
           <Breadcrumb
             panel="admin"
             current={PAGES[page][0]}
