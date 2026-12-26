@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Badge, Empty, Field, LoadError, Pager, PasswordInput, Table, fmtDate, fmtDateTime, useAction, useDebounced, useList, useLoad, useUi, toCents } from "../ui.jsx";
+import { Below, Levels } from "./RevendaProAccounts.jsx";
 import { FormModal, LEVEL_NAME, State, Stat, Stats, TierEditor, brl, tiersFromForm, tiersToForm, tiersValid, StepRule, ruleToForm, ruleFromForm, ruleValid } from "./RevendaProShared.jsx";
 
 const KIND = { topup: "Compra", panel_renewal: "Renovação de painel", transfer_in: "Recebidos", transfer_out: "Repassados", adjust: "Ajuste do admin" };
@@ -11,7 +12,7 @@ const STATUS = { pending: "Aguardando", claimed: "Disse que pagou", waiting: "Pa
 
 /* ---------------------------------------------------------------- ficha da conta */
 
-export function AccountPanel({ base, id, can, isSuper, onBack }) {
+export function AccountPanel({ base, id, can, isSuper, onBack, onOpen }) {
   const loaded = useLoad(() => api(`${base}/accounts/${id}`), [base, id]);
   const run = useAction();
   const { confirm } = useUi();
@@ -20,7 +21,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
   const [view, setView] = useState("clients");
   if (loaded.error) return <><button type="button" className="btn" onClick={onBack}>← Voltar</button><LoadError error={loaded.error} onRetry={loaded.reload} /></>;
   if (!loaded.data) return <p className="muted">Carregando…</p>;
-  const { account: a, finance, children, providers, codes, devices, ledger, payments } = loaded.data;
+  const { account: a, finance, children, providers, codes, devices, ledger, payments, network, month, path } = loaded.data;
   const done = () => { setModal(null); loaded.reload(); };
   const post = (path, body, success) => run(() => api(`${base}/accounts/${id}/${path}`, { method: "POST", body }), success);
   const ask = async (opts, action) => {
@@ -47,8 +48,9 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
       <div><button type="button" className="btn" onClick={onBack}>← Todas as contas</button></div>
       <div className="card rp-card rp-hero">
         <h3>{a.name} <State account={a} />{a.houseAccount && <> <Badge tone="ok">Minha conta</Badge></>}{a.isTop && a.appRenew?.enabled && <> <Badge tone="ok">{a.appRenew.addonCents ? "Renovação pelo app" : "Renovação pelo app · grátis"}</Badge></>}</h3>
+        {path.length > 0 && <nav className="rp-path" aria-label="Quem está acima na rede">{path.map((x) => <span key={x.id}><button type="button" onClick={() => onOpen(x.id)}>{x.name}</button> › </span>)}<b>{a.name}</b></nav>}
         <p className="muted">
-          {LEVEL_NAME[a.level]} · {a.email}{a.phone && ` · ${a.phone}`}{a.parent && ` · abaixo de ${a.parent.name}`} · vence em {fmtDateTime(a.endsAt)}
+          {LEVEL_NAME[a.level]} · {a.email}{a.phone && ` · ${a.phone}`} · vence em {fmtDateTime(a.endsAt)}{a.createdAt && ` · na rede desde ${fmtDate(a.createdAt)}`}
         </p>
         <div className="actions left">
           {can.manage && <>
@@ -81,7 +83,10 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
         <Stat label="Mensalidade" value={a.houseAccount ? "Isenta" : brl(a.monthlyFeeCents)} hint={a.houseAccount ? "Conta própria" : `${a.customFeeCents != null ? "Combinada" : "Padrão"}${a.appRenew?.addonCents ? ` · inclui ${brl(a.appRenew.addonCents)} da renovação pelo app` : ""} · já pagou ${brl(finance.feesPaidCents)}`} />
         <Stat label="Mensalidade dos clientes" value={brl(finance.clientsMonthlyCents)} hint="Previsão pelo valor das fichas" />
         <Stat label="Clientes / aparelhos" value={`${a.clients} / ${a.devices}`} hint={a.clientLimit != null ? `Teste: até ${a.clientLimit}` : undefined} />
+        <Stat label="Revendas na rede" value={network.resellers} hint={network.resellers ? `em ${network.depth} ${network.depth === 1 ? "degrau" : "degraus"} abaixo` : "nenhuma abaixo"} />
+        <Stat label="Comprou este mês" value={brl(month.boughtCents)} hint={`${month.bought} crédito(s)${month.sold ? ` · vendeu ${month.sold} por ${brl(month.soldCents)}` : ""}`} />
       </Stats>
+      {network.resellers > 0 && <section className="rp-levels"><h3>Rede desta conta, degrau por degrau</h3><Levels network={network} /></section>}
       <div className="tabs rp-tabs">
         {[["clients", "Clientes"], ["devices", `Aparelhos (${devices.length})`], ["network", `Revendas abaixo (${children.length})`], ["dns", "DNS e códigos"], ["ledger", "Créditos"], ["payments", "Pagamentos"]].map(([key, label]) => (
           <button type="button" key={key} className={`tab ${view === key ? "active" : ""}`} onClick={() => setView(key)}>{label}</button>
@@ -95,9 +100,9 @@ export function AccountPanel({ base, id, can, isSuper, onBack }) {
           <button type="button" className="btn danger" onClick={() => deviceAction(d, "revoke")}>Remover</button>
         </span>,
       ])} />}
-      {view === "network" && <Simple head={["Conta", "Criar revendas", "Vence em", "Situação"]} empty="Nenhuma revenda abaixo desta conta." rows={children.map((c) => [
-        <span key="n">{c.name}<div className="muted">{c.email}</div></span>, c.role === "master" ? "Liberada" : "Bloqueada", fmtDate(c.endsAt), <Badge key="s" status={c.status} />,
-      ])} />}
+      {view === "network" && (children.length
+        ? <Below parent={id} base={base} isSuper={isSuper} stamp={0} onOpen={onOpen} />
+        : <p className="muted">Nenhuma revenda abaixo desta conta.</p>)}
       {view === "dns" && <>
         <Simple head={["DNS", "Endereço", "Situação"]} empty="Nenhum DNS." rows={providers.map((p) => [p.name, p.baseUrl, <Badge key="s" status={p.status} />])} />
         <Simple head={["Código", "Nome", "DNS", "Situação"]} empty="Nenhum código." rows={codes.map((c) => [c.code, c.label || "—", providers.find((p) => p.id === c.providerId)?.name || "—", <Badge key="s" status={c.status} />])} />

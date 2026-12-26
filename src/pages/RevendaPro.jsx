@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api, getAuth } from "../api.js";
 import { AccountPanel, Finance, Legacy } from "./RevendaProControl.jsx";
+import { Accounts } from "./RevendaProAccounts.jsx";
 import { Tickets } from "./RevendaProTickets.jsx";
 import { PartnerMigration } from "./RevendaProPartnerMigration.jsx";
 import { Card, FormModal, LEVEL_NAME, State, TierEditor, StepRule, ruleToForm, ruleFromForm, ruleValid, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
@@ -50,9 +51,11 @@ export default function RevendaPro() {
           <button type="button" key={key} className={`tab ${tab === key ? "active" : ""}`} onClick={() => { setTab(key); setOpen(null); }}><Icon name={icon} />{label}</button>
         ))}
       </div>
-      {tab === "accounts" && (open
-        ? <AccountPanel base={base} id={open} isSuper={isSuper} can={can} onBack={() => setOpen(null)} />
-        : <Accounts base={base} isSuper={isSuper} owner={owner} onOpen={setOpen} />)}
+      {tab === "accounts" && <>
+        {open && <AccountPanel key={open} base={base} id={open} isSuper={isSuper} can={can} onBack={() => setOpen(null)} onOpen={setOpen} />}
+        <Accounts base={base} isSuper={isSuper} visible={!open} onOpen={setOpen}
+          renderNew={(props) => <NewMaster base={base} canGrant={isSuper || owner} {...props} />} />
+      </>}
       {tab === "tickets" && <Tickets base={base} canManage={can.manage} onOpenAccount={(id) => { setOpen(id); setTab("accounts"); }} />}
       {tab === "finance" && <Finance base={base} isSuper={isSuper} />}
       {tab === "legacy" && <Legacy base={base} />}
@@ -238,54 +241,6 @@ function Orders({ base, canDecide }) {
   );
 }
 
-
-function Accounts({ base, isSuper, owner, onOpen }) {
-  const list = useList(`${base}/accounts`);
-  const { filter } = list;
-  const [q, setQ] = useState("");
-  const [role, setRole] = useState("");
-  const [creating, setCreating] = useState(false);
-  const dq = useDebounced(q);
-  useEffect(() => { filter({ q: dq || undefined, role: role || undefined }); }, [dq, role]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  return (
-    <>
-      <p className="muted">
-        Serviço separado, com painel próprio{list.meta?.panelUrl && <>: <a href={list.meta.panelUrl} target="_blank" rel="noopener noreferrer">{list.meta.panelUrl}</a></>}.
-        Crie o primeiro Master aqui ou envie o link de convite. Use Gerenciar para controlar cada conta.
-      </p>
-      <div className="toolbar rp-toolbar">
-        <label className="rp-search"><Icon name="search" /><input placeholder="Buscar por nome ou e-mail" aria-label="Buscar conta" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        <select aria-label="Tipo de conta" value={role} onChange={(e) => setRole(e.target.value)}>
-          <option value="">Todas as contas</option>
-          <option value="master">Podem criar revendas</option>
-          <option value="reseller">Criação bloqueada</option>
-        </select>
-        <button type="button" className="btn primary" onClick={() => setCreating(true)}><Icon name="user-plus" />Criar Master</button>
-      </div>
-      <Table>
-        <thead><tr><th>Conta</th><th>Tipo</th><th>Situação</th><th>Vence em</th><th>Créditos</th><th>Clientes</th><th>Aparelhos</th><th>Ações</th></tr></thead>
-        <tbody>
-          {list.data.map((a) => (
-            <tr key={a.id}>
-              <td>{a.name}<div className="muted">{a.email}</div></td>
-              <td>{LEVEL_NAME[a.level]}{a.parentName && <div className="muted">de {a.parentName}</div>}{a.role !== "master" && <div className="muted">criação bloqueada</div>}</td>
-              <td><State account={a} /></td>
-              <td>{fmtDateTime(a.endsAt)}</td>
-              <td>{a.credits}{a.customPriceCents != null && <div className="muted">crédito a {brl(a.customPriceCents)}</div>}{a.customPriceTiers && <div className="muted">faixas próprias</div>}{a.customFeeCents != null && <div className="muted">mensalidade {brl(a.customFeeCents)}</div>}</td>
-              <td>{a.clients}{a.clientLimit != null && `/${a.clientLimit}`}</td>
-              <td>{a.devices}</td>
-              <td className="actions"><button type="button" className="btn" onClick={() => onOpen(a.id)}>Gerenciar</button></td>
-            </tr>
-          ))}
-        </tbody>
-      </Table>
-      <Empty loading={list.loading} error={list.error} count={list.data.length} />
-      <Pager meta={list.meta} onPage={list.setPage} />
-      {creating && <NewMaster base={base} canGrant={isSuper || owner} onClose={() => setCreating(false)} onDone={() => { setCreating(false); list.reload(); }} />}
-    </>
-  );
-}
 
 function NewMaster({ base, canGrant, onClose, onDone }) {
   const [form, setForm] = useState({ name: "", email: "", password: "", phone: "", months: "1" });
