@@ -80,6 +80,7 @@ const StatusFilter = ({ list }) => <select aria-label="Situação" value={list.p
 export default function PayDeltaTv() {
   const cfg = useLoad(() => api(`${BASE}/config`), []);
   const sums = useLoad(() => api(BASE, { query: { pageSize: 1 } }), []);
+  const due = useLoad(() => api("/admin/workspace/sales/summary"), []); // saldo das vendas (parte da DeltaTV)
   const list = useList(BASE, { status: "" });
   const moves = useList(`${BASE}/movements`);
   const [tab, setTab] = useState("payments");
@@ -88,7 +89,7 @@ export default function PayDeltaTv() {
   const cents = toCents(value);
   const c = cfg.data;
   const invalid = !c || cents == null || cents < c.minCents || cents > c.maxCents;
-  const refresh = () => { list.reload(); moves.reload(); sums.reload(); };
+  const refresh = () => { list.reload(); moves.reload(); sums.reload(); due.reload(); };
   const submit = async (e) => {
     e.preventDefault();
     if (invalid || busy) return;
@@ -98,6 +99,7 @@ export default function PayDeltaTv() {
   };
   const show = (p) => run(async () => setOpen(await api(`${BASE}/${p.id}`)));
   const t = sums.data?.totals;
+  const balance = due.data?.balance ?? 0;
   return <>
     <div className="page-head"><h2>Pagar a DeltaTV</h2></div>
     <p className="muted" style={{ marginTop: 0 }}>Escolha o valor, gere o Pix e pague pelo app do seu banco. A confirmação é automática.</p>
@@ -106,6 +108,7 @@ export default function PayDeltaTv() {
       <div className="card stat"><small>Total pago</small><strong>{fmtMoney(t?.paid ?? 0)}</strong><span>{t?.paidCount ?? 0} pagamento(s)</span></div>
       <div className="card stat"><small>Aguardando pagamento</small><strong>{fmtMoney(t?.pending ?? 0)}</strong><span>Pix gerados e ainda válidos</span></div>
       <div className="card stat"><small>Último pagamento</small><strong>{t?.lastPaidAt ? new Date(t.lastPaidAt).toLocaleDateString("pt-BR") : "—"}</strong><span>data da confirmação</span></div>
+      {balance > 0 && <div className="card stat"><small>Saldo a pagar</small><strong>{fmtMoney(balance)}</strong><span>parte da DeltaTV nas suas vendas</span></div>}
     </div>
     {c && !c.enabled ? <div className="card ap-form"><strong>Pagamento por Pix indisponível no momento.</strong><span className="muted">Fale com a DeltaTV.</span></div> :
       <form className="card ap-form" onSubmit={submit}>
@@ -114,7 +117,7 @@ export default function PayDeltaTv() {
           <Field label="Valor (R$)" hint={c ? `De ${fmtMoney(c.minCents)} a ${fmtMoney(c.maxCents)}` : ""}><input inputMode="decimal" autoComplete="off" placeholder="0,00" value={value} onChange={(e) => setValue(e.target.value)} required /></Field>
           <Field label="Referente a (opcional)"><input maxLength={140} placeholder="Ex.: mensalidade de janeiro" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         </div>
-        <div className="ap-chips" aria-label="Valores rápidos">{SUGGESTIONS.map((v) => <button key={v} type="button" className="btn sm" onClick={() => setValue((v / 100).toFixed(2).replace(".", ","))}>{fmtMoney(v)}</button>)}</div>
+        <div className="ap-chips" aria-label="Valores rápidos">{c && balance >= c.minCents && balance <= c.maxCents && <button type="button" className="btn sm primary" onClick={() => setValue((balance / 100).toFixed(2).replace(".", ","))}>Todo o saldo: {fmtMoney(balance)}</button>}{SUGGESTIONS.map((v) => <button key={v} type="button" className="btn sm" onClick={() => setValue((v / 100).toFixed(2).replace(".", ","))}>{fmtMoney(v)}</button>)}</div>
         {value && invalid && c && <span className="error" role="alert">Digite um valor válido, como 150,00.</span>}
         <button className="btn primary" disabled={busy || invalid}>{busy ? "Gerando…" : invalid ? "Gerar Pix" : `Gerar Pix de ${fmtMoney(cents)}`}</button>
       </form>}
