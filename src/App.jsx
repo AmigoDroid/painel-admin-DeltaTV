@@ -39,6 +39,7 @@ import Pix from "./pages/Pix.jsx";
 import PaymentGateways from "./pages/PaymentGateways.jsx";
 import NetworkFinance from "./pages/NetworkFinance.jsx";
 import NetworkFinanceSuperadmin from "./pages/NetworkFinanceSuperadmin.jsx";
+import PayDeltaTv, { AdminPaymentsOverview } from "./pages/AdminPayments.jsx";
 import GlobalSettings from "./pages/GlobalSettings.jsx";
 import Credits from "./pages/Credits.jsx";
 import DistributionNetwork from "./pages/DistributionNetwork.jsx";
@@ -95,6 +96,8 @@ const PAGES = {
   downloads: ["Aplicativos", Downloads],
   "network-finance": ["Recebimentos da minha rede", NetworkFinance],
   "finance-networks": ["Financeiro das redes", NetworkFinanceSuperadmin],
+  "pagar-deltatv": ["Pagar a DeltaTV", PayDeltaTv],
+  "admin-payments": ["Pagamentos dos Admins", AdminPaymentsOverview],
   billing: ["Financeiro", Billing],
   gateways: ["Gateways de pagamento", PaymentGateways],
   pix: ["Pix (legado)", Pix],
@@ -122,7 +125,7 @@ const GROUPS = [
   { id: "conteudo", section: "Operação", label: "Conteúdo e DNS", icon: "globe", items: ["sources", "servermonitor", "emergencydns"] },
   { id: "suporte", section: "Operação", label: "Suporte", icon: "support", items: ["support", "help", "notifications"] },
   { id: "financeiro", section: "Negócio", label: "Financeiro", icon: "billing",
-    items: ["billing", "network-finance", "finance-networks", "credits", "gateways"] },
+    items: ["billing", "network-finance", "finance-networks", "pagar-deltatv", "admin-payments", "credits", "gateways"] },
   { id: "apps", section: "Negócio", label: "Apps e white label", icon: "whiteLabel", items: ["downloads", "clientApps", "whiteLabel"] },
   { id: "seguranca", section: "Administração", label: "Segurança e acessos", icon: "security", items: ["security", "users"] },
   { id: "config", section: "Administração", label: "Configurações", icon: "settings", items: ["global-config", "conta"] },
@@ -403,6 +406,7 @@ const ICONS = {
     </>
   ),
 };
+ICONS["pagar-deltatv"] = ICONS["admin-payments"] = ICONS.pix;
 ICONS.globe = (
   <>
     <circle cx="12" cy="12" r="9" />
@@ -874,6 +878,8 @@ function Shell({ user }) {
           )}
           {user.role === "admin" && page === "network-finance" ? (
             <NetworkFinance />
+          ) : user.role === "admin" && page === "pagar-deltatv" ? (
+            <PayDeltaTv />
           ) : user.role === "admin" && page === "devices" ? (
             <Devices key={page} scoped />
           ) : user.role === "admin" && page !== "downloads" && page !== "revendapro" ? (

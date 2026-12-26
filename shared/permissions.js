@@ -49,7 +49,9 @@ export const ADMIN_SCOPED_PAGES = Object.freeze({
 export const adminScopedView = page => ADMIN_SCOPED_PAGES[page]?.view ?? null;
 
 export function adminPageAllowed(page, user) {
-  if (page === "finance-networks") return user?.role === "superadmin";
+  if (page === "finance-networks" || page === "admin-payments") return user?.role === "superadmin";
+  // Todo Admin pode pagar a DeltaTV; o superadmin acompanha em "Pagamentos dos Admins".
+  if (page === "pagar-deltatv") return user?.role === "admin";
   if (page === "security") return user?.role === "superadmin";
   if (page === "network-finance" && user?.role === "admin") return Boolean(user.delegatedPermissions?.includes("network:billing:read") || user.delegatedPermissions?.includes("network:gateways:read"));
   if (user?.role === "superadmin") return true;

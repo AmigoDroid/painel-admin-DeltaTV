@@ -1,0 +1,11 @@
+.ap-form{display:grid;gap:14px;margin-bottom:22px;justify-items:start}
+.ap-form h3{margin:0}
+.ap-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;width:100%}
+.ap-chips{display:flex;gap:8px;flex-wrap:wrap}
+.ap-pay{display:grid;gap:14px;justify-items:center;text-align:center}
+.ap-value{font-size:32px;font-weight:800;letter-spacing:-.02em}
+.ap-qr{width:min(260px,70vw);height:auto;border-radius:12px;display:block}
+.ap-code{display:flex;gap:8px;width:100%;flex-wrap:wrap}
+.ap-code input{flex:1 1 200px;min-width:0;font-family:ui-monospace,monospace;font-size:12.5px}
+.ap-done{display:grid;gap:4px;font-size:15px}.ap-done b{font-size:19px;color:var(--ok,#2fbf8a)}
+.ap-date{display:inline-flex;align-items:center;gap:8px;color:var(--muted)}.toolbar .ap-date input{min-width:0}
