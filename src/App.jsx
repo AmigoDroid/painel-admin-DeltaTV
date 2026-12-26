@@ -699,10 +699,16 @@ function Shell({ user }) {
     const single = menuItems.length === 1;
     const isOpen = !single && expanded === g.id;
     const total = menuItems.reduce((sum, k) => sum + (badges[k] || 0), 0);
-    const openArea = () => {
+    const openArea = (event) => {
       if (single) return go(menuItems[0]);
       if (isOpen) return setExpanded(null);
       setExpanded(g.id);
+      // Na gaveta (celular) a categoria só mostra os itens: abrir uma tela aqui fecharia a gaveta antes da escolha.
+      if (open) {
+        const head = event.currentTarget;
+        requestAnimationFrame(() => head.parentElement?.scrollIntoView?.({ block: "nearest" }));
+        return undefined;
+      }
       if (!current) go(menuItems[0]);
     };
     return (
