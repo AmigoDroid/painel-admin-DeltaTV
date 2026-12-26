@@ -3,6 +3,7 @@ import {api} from "./api.js";
 import Boundary from "../shared/Boundary.jsx";
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { registerApp } from "./install.jsx";
 import App from "./App.jsx";
 import "./style.css";
 
@@ -14,3 +15,4 @@ createRoot(document.getElementById("root")).render(
     <Boundary><PanelExperience api={api} panel="admin"><App /></PanelExperience></Boundary>
   </React.StrictMode>,
 );
+registerApp();

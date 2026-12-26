@@ -41,6 +41,7 @@ import NetworkFinance from "./pages/NetworkFinance.jsx";
 import NetworkFinanceSuperadmin from "./pages/NetworkFinanceSuperadmin.jsx";
 import PayDeltaTv, { AdminPaymentsOverview } from "./pages/AdminPayments.jsx";
 import { useUpdate } from "./update.js";
+import { InstallButton } from "./install.jsx";
 import SuperadminBalance, { AdminBalance } from "./pages/Balance.jsx";
 import MySales, { AdminSalesOverview } from "./pages/AdminSales.jsx";
 import GlobalSettings from "./pages/GlobalSettings.jsx";
@@ -499,6 +500,7 @@ function Login({ onDeviceAccess }) {
           <button className="btn sm" onClick={onDeviceAccess}>
             Acessar com a chave da TV
           </button>
+          <InstallButton className="btn sm install-login" />
         </div>
       </div>
     </div>
@@ -824,6 +826,7 @@ function Shell({ user }) {
                 </div>
               )}
         </nav>
+        <InstallButton className="btn install-side" />
         <button
           type="button"
           className="easy-mode-button easy-mode-side"

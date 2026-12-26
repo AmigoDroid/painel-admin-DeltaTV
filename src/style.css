@@ -500,3 +500,7 @@ pre,code,.mono{overflow-wrap:anywhere;word-break:break-word}
   .auth { padding-block: 12px; }
   .modal header { padding-block: 8px; }
 }
+/* Instalar o painel como aplicativo */
+.install-side{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;width:auto;margin:8px 12px}
+.install-login{display:inline-flex;align-items:center;gap:8px;margin:10px auto 0}
+.install-steps{margin:0 0 18px;padding-left:20px;display:grid;gap:10px;line-height:1.5}
