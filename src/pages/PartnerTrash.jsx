@@ -37,7 +37,7 @@ function TrashAction({ item, onClose, onDone }) {
           method: "DELETE", body: { confirmSlug: item.slug || item.name, phrase: "EXCLUIR DEFINITIVAMENTE", purgeFinancialHistory: true, reason: "Exclusão definitiva confirmada no painel" },
         });
         if (!outcome?.permanentlyDeleted) throw new Error("A API não confirmou a exclusão definitiva.");
-        toast("Cadastro removido definitivamente. O e-mail e o identificador podem ser reutilizados.");
+        toast("Cadastro removido definitivamente. O e-mail e o identificador podem ser reutilizados. Os pagamentos continuam no Balanço financeiro, só com nome, valor e data.");
       } else {
         const outcome = await api(`/admin/partners/trash/${item.id}/restore`, { method: "POST", body: { reason: "Restaurado pelo painel" } });
         if (!outcome?.restored) throw new Error("A API não confirmou a restauração.");

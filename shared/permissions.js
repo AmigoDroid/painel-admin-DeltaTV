@@ -50,6 +50,8 @@ export const adminScopedView = page => ADMIN_SCOPED_PAGES[page]?.view ?? null;
 
 export function adminPageAllowed(page, user) {
   if (page === "finance-networks" || page === "admin-payments" || page === "admin-sales") return user?.role === "superadmin";
+  // Balanço: o superadmin vê a DeltaTV e as redes; cada Admin vê só a rede dele (o servidor separa pelo login).
+  if (page === "balanco") return user?.role === "superadmin" || user?.role === "admin";
   // Todo Admin pode pagar a DeltaTV; o superadmin acompanha em "Pagamentos dos Admins".
   if (page === "pagar-deltatv" || page === "minhas-vendas") return user?.role === "admin";
   if (page === "security") return user?.role === "superadmin";
