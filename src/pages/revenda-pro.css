@@ -248,3 +248,6 @@ html[data-theme="light"] .rp .rp-chip.is-bad{color:#c4283a}
 .rp .rp-clean-list li b,.rp .rp-clean-history li b{font-size:14px;font-weight:600}
 .rp .rp-clean-list li small,.rp .rp-clean-history li small{color:var(--rp-text-2)}
 .rp .rp-clean-history{margin-top:14px}
+/* Configurações: painel IPTV extra */
+.rp .rp-clean-list li.rp-extra-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.rp .rp-extra-row>span:first-child{display:grid;gap:2px;flex:1 1 160px;min-width:0}

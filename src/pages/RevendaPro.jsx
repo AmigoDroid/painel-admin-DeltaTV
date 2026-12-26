@@ -9,6 +9,7 @@ import { Accounts } from "./RevendaProAccounts.jsx";
 import { Tickets } from "./RevendaProTickets.jsx";
 import { PartnerMigration } from "./RevendaProPartnerMigration.jsx";
 import { Card, FormModal, LEVEL_NAME, State, TierEditor, StepRule, ruleToForm, ruleFromForm, ruleValid, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
+import { ExtraPanels } from "./RevendaProExtra.jsx";
 import { Cleanup } from "./RevendaProCleanup.jsx";
 import { Icon, Sprite } from "./RevendaProIcons.jsx";
 import "./revenda-pro.css";
@@ -197,19 +198,19 @@ function Orders({ base, canDecide }) {
     const answer = await confirm({
       title: approve ? "Confirmar pagamento" : "Recusar pedido",
       message: approve
-        ? `Confira na sua conta se entraram ${brl(order.amountCents)} de ${order.partnerName}. ${order.kind === "monthly" ? "O painel é renovado" : `Os ${order.credits} crédito(s) são liberados`} na hora.`
-        : `O pedido de ${order.partnerName} não libera créditos.`,
+        ? `Confira na sua conta se entraram ${brl(order.amountCents)} de ${order.partnerName}. ${order.kind === "panel_extra" ? "O painel IPTV extra é liberado" : order.kind === "monthly" ? "O painel é renovado" : `Os ${order.credits} crédito(s) são liberados`} na hora.`
+        : `O pedido de ${order.partnerName} não libera ${order.kind === "panel_extra" ? "o painel extra" : "créditos"}.`,
       reason: approve ? undefined : "required", danger: !approve, confirmLabel: approve ? "Recebi o pagamento" : "Recusar",
     });
     if (!answer) return;
     const ok = await run(() => api(`${base}/orders/${order.id}/${approve ? "confirm" : "reject"}`, { method: "POST", body: approve ? undefined : { reason: answer.reason } }),
-      approve ? "Créditos liberados." : "Pedido recusado.");
+      approve ? (order.kind === "panel_extra" ? "Painel extra liberado." : "Créditos liberados.") : "Pedido recusado.");
     if (ok) list.reload();
   };
   return (
     <>
       <p className="muted">
-        Pedidos pagos direto para você, pelas contas do topo da rede. Cada Master confirma os da própria rede. Pix na chave: confira no banco e confirme. Mercado Pago e InfinitePay confirmam sozinhos (se a InfinitePay não avisar, confira no app dela e confirme aqui).
+        Pedidos pagos direto para você: contas do topo da rede e painéis IPTV extras de qualquer revenda. Cada Master confirma os da própria rede. Pix na chave: confira no banco e confirme. Mercado Pago e InfinitePay confirmam sozinhos (se a InfinitePay não avisar, confira no app dela e confirme aqui).
         Vendas pelo Pix da plataforma aparecem no financeiro da DeltaTV.
         {list.meta?.waiting > 0 && <> <strong>{list.meta.waiting} aguardando sua confirmação.</strong></>}
       </p>
@@ -220,7 +221,7 @@ function Orders({ base, canDecide }) {
             <tr key={o.id}>
               <td>{fmtDateTime(o.createdAt)}</td>
               <td>{o.partnerName}<div className="muted">{o.partnerEmail}</div></td>
-              <td>{o.kind === "monthly" ? `Mensalidade (${o.credits} mês/meses)` : o.credits}</td>
+              <td>{o.kind === "panel_extra" ? `Painel extra (${o.credits} ${o.credits === 1 ? "mês" : "meses"})` : o.kind === "monthly" ? `Mensalidade (${o.credits} mês/meses)` : o.credits}</td>
               <td>{brl(o.amountCents)}</td>
               <td>{{ pix_key: "Chave Pix", mercadopago: "Mercado Pago", infinitepay: "InfinitePay" }[o.method]}</td>
               <td><Badge status={ORDER[o.status]?.[0] || o.status} label={ORDER[o.status]?.[1]} />{o.note && <div className="muted">{o.note}</div>}</td>
@@ -269,7 +270,7 @@ function Settings({ base, isSuper }) {
   const loaded = useLoad(() => api(`${base}/settings`), [base]);
   if (loaded.error) return <LoadError error={loaded.error} onRetry={loaded.reload} />;
   if (!loaded.data) return <p className="muted">Carregando…</p>;
-  return <><SettingsForm base={base} isSuper={isSuper} initial={loaded.data} /><Cleanup base={base} /></>;
+  return <><SettingsForm base={base} isSuper={isSuper} initial={loaded.data} /><ExtraPanels base={base} /><Cleanup base={base} /></>;
 }
 
 function SettingsForm({ base, isSuper, initial }) {

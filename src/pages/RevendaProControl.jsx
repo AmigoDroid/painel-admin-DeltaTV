@@ -116,7 +116,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack, onOpen }) {
         <Simple head={["Código", "Nome", "DNS", "Situação"]} empty="Nenhum código." rows={codes.map((c) => [c.code, c.label || "—", providers.find((p) => p.id === c.providerId)?.name || "—", <Badge key="s" status={c.status} />])} />
       </>}
       {view === "payments" && <Simple head={["Quando", "De → para", "Pedido", "Valor", "Forma", "Situação"]} empty="Nenhum pagamento." rows={payments.map((o) => [
-        fmtDateTime(o.at), `${o.buyer} → ${o.seller || "Admin da rede"}`, o.kind === "monthly" ? `Mensalidade (${o.credits})` : o.kind === "renewal" ? `${o.credits} mês(es)` : `${o.credits} crédito(s)`,
+        fmtDateTime(o.at), `${o.buyer} → ${o.seller || "Admin da rede"}`, o.kind === "panel_extra" ? `Painel IPTV extra (${o.credits})` : o.kind === "monthly" ? `Mensalidade (${o.credits})` : o.kind === "renewal" ? `${o.credits} mês(es)` : `${o.credits} crédito(s)`,
         brl(o.amountCents), METHOD[o.method] || o.method, STATUS[o.status] || o.status,
       ])} />}
       {view === "ledger" && <Simple head={["Quando", "Movimento", "Créditos", "Saldo", "Por"]} empty="Sem movimentações." rows={ledger.map((l) => [
@@ -545,7 +545,7 @@ export function Finance({ base, isSuper }) {
   const d = loaded.data;
   const exportCsv = () => downloadCsv(`revenda-pro-${d.from}-a-${d.to}.csv`, [
     ["Data", "Conta", "Créditos", "Valor (R$)", "Forma"],
-    ...d.statement.map((r) => [fmtDateTime(r.at), r.account, r.kind === "monthly" ? "Mensalidade" : r.credits, (r.amountCents / 100).toFixed(2).replace(".", ","), METHOD[r.method] || r.method]),
+    ...d.statement.map((r) => [fmtDateTime(r.at), r.account, r.kind === "panel_extra" ? "Painel IPTV extra" : r.kind === "monthly" ? "Mensalidade" : r.credits, (r.amountCents / 100).toFixed(2).replace(".", ","), METHOD[r.method] || r.method]),
   ]);
   return (
     <>
@@ -576,7 +576,7 @@ export function Finance({ base, isSuper }) {
             <Stat icon="coins" label="Créditos em carteiras" value={d.network.creditsInWallets} />
           </Stats>
           <h3>Vendas no período</h3>
-          <Simple head={["Quando", "Conta", "Créditos", "Valor", "Forma"]} empty="Nenhuma venda no período." rows={d.statement.map((r) => [fmtDateTime(r.at), r.account, r.kind === "monthly" ? "Mensalidade" : r.credits, brl(r.amountCents), METHOD[r.method] || r.method])} />
+          <Simple head={["Quando", "Conta", "Créditos", "Valor", "Forma"]} empty="Nenhuma venda no período." rows={d.statement.map((r) => [fmtDateTime(r.at), r.account, r.kind === "panel_extra" ? "Painel IPTV extra" : r.kind === "monthly" ? "Mensalidade" : r.credits, brl(r.amountCents), METHOD[r.method] || r.method])} />
           <h3>Últimos 12 meses</h3>
           <Simple head={["Mês", "Créditos", "Recebido"]} empty="Sem vendas ainda." rows={d.months.map((m) => [m.month.split("-").reverse().join("/"), m.credits, brl(m.amountCents)])} />
         </>
