@@ -9,6 +9,7 @@ import { Accounts } from "./RevendaProAccounts.jsx";
 import { Tickets } from "./RevendaProTickets.jsx";
 import { PartnerMigration } from "./RevendaProPartnerMigration.jsx";
 import { Card, FormModal, LEVEL_NAME, State, TierEditor, StepRule, ruleToForm, ruleFromForm, ruleValid, brl, tiersFromForm, tiersToForm, tiersValid } from "./RevendaProShared.jsx";
+import { Beta } from "./RevendaProBeta.jsx";
 import { ExtraPanels } from "./RevendaProExtra.jsx";
 import { Cleanup } from "./RevendaProCleanup.jsx";
 import { Icon, Sprite } from "./RevendaProIcons.jsx";
@@ -38,6 +39,7 @@ export default function RevendaPro() {
     ["finance", "Balanço", true, "wallet"],
     ["legacy", "Revendas antigas", owner, "refresh-cw"],
     ["partners", "Migrar parceiros", owner, "refresh-cw"],
+    ["beta", "Novidades", isSuper, "tag"],
     ["settings", "Configurações", true, "settings"],
   ].filter(([, , visible]) => visible);
   const can = { manage: true, money: owner, sensitive: owner };
@@ -64,6 +66,7 @@ export default function RevendaPro() {
       {tab === "partners" && <PartnerMigration base={base} />}
       {tab === "network" && <Network base={base} isSuper={isSuper} canPay={owner} />}
       {tab === "orders" && <Orders base={base} canDecide={owner} />}
+      {tab === "beta" && <Beta base={base} onOpenAccount={(id) => { setOpen(id); setTab("accounts"); }} />}
       {tab === "settings" && <Settings base={base} isSuper={isSuper} />}
     </div>
   );

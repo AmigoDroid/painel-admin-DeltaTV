@@ -35,6 +35,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack, onOpen }) {
       message: role === "master" ? `${a.name} volta a comprar créditos e criar as próprias revendas.` : `${a.name} deixa de criar revendas e de comprar créditos.`,
       confirmLabel: "Confirmar" }, () => post("role", { role }, "Tipo da conta alterado."));
   };
+  const toggleBeta = () => run(() => api(`${base}/beta/accounts/${id}`, { method: "PUT", body: { enabled: !a.beta } }), a.beta ? "Conta tirada do beta." : "Agora é usuário beta: recebe as novidades primeiro.").then((ok) => ok && loaded.reload());
   const toggleHouse = () => ask(a.houseAccount
     ? { title: "Desmarcar como minha conta", message: `${a.name} volta a pagar a mensalidade e a comprar créditos. Ganha 30 dias para acertar.`, confirmLabel: "Desmarcar" }
     : { title: "Marcar como minha conta", message: `${a.name} fica sem mensalidade e sem créditos (renova e cria revendas de graça), com o painel sempre ativo. As revendas abaixo dela pagam pelos meios de pagamento da DeltaTV.`, confirmLabel: "Marcar como minha" },
@@ -52,7 +53,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack, onOpen }) {
           <AccountIcon account={a} base={base} size={64} />
           <div>
             {path.length > 0 && <nav className="rp-path" aria-label="Quem está acima na rede">{path.map((x) => <span key={x.id}><button type="button" onClick={() => onOpen(x.id)}>{x.name}</button> › </span>)}<b>{a.name}</b></nav>}
-            <h3>{a.name} <State account={a} />{a.houseAccount && <> <Badge tone="ok">Minha conta</Badge></>}{a.isTop && a.appRenew?.enabled && <> <Badge tone="ok">{a.appRenew.addonCents ? "Renovação pelo app" : "Renovação pelo app · grátis"}</Badge></>}</h3>
+            <h3>{a.name} <State account={a} />{a.houseAccount && <> <Badge tone="ok">Minha conta</Badge></>}{isSuper && a.beta && <> <Badge status="info" label="Beta" /></>}{a.isTop && a.appRenew?.enabled && <> <Badge tone="ok">{a.appRenew.addonCents ? "Renovação pelo app" : "Renovação pelo app · grátis"}</Badge></>}</h3>
             <ul className="rp-facts">
               <li><Icon name={LEVEL_ICON[a.level]} />{LEVEL_NAME[a.level]}</li>
               <li><Icon name="mail" />{a.email}</li>
@@ -67,6 +68,7 @@ export function AccountPanel({ base, id, can, isSuper, onBack, onOpen }) {
           <Action icon={a.role === "master" ? "lock" : "lock-open"} onClick={toggleRole}>{a.role === "master" ? "Bloquear criação de revendas" : "Permitir criar revendas"}</Action>
           <Action icon="network" onClick={() => setModal("move")}>Mover na rede</Action>
           <Action icon="arrow-left-right" onClick={() => { setPickedMacs([]); setModal("migrate"); }}>Migrar clientes</Action>
+          {isSuper && can.sensitive && <Action icon={a.beta ? "check" : "tag"} tone={a.beta ? "primary" : ""} onClick={toggleBeta}>{a.beta ? "Usuário beta (tirar)" : "Colocar no beta"}</Action>}
         </Actions>}
         {can.money && <Actions title="Valores e créditos">
           <Action icon="tag" onClick={() => setModal("price")}>{a.isTop ? "Valores combinados" : "Valor do crédito"}</Action>
