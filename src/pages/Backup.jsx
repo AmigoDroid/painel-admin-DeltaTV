@@ -50,9 +50,9 @@ function DriveModal({ update, onClose }) {
           <li><button type="button" className="btn sm" disabled={!code} onClick={copy}>{copied ? "Código copiado" : "Copiar código"}</button><textarea ref={box} className="bk-code" readOnly value={code} aria-label="Código do script" onFocus={(e) => e.target.select()} /></li>
           <li>{update ? <>Abra <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">script.google.com</a> e entre no projeto que você já criou. Apague todo o código, cole o novo e salve.</> : <>Abra <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">script.google.com</a>, apague o que estiver no editor, cole o código e salve.</>}</li>
           <li>Na lateral esquerda, em <b>Serviços</b>, clique no <b>+</b>, escolha <b>Drive API</b> e clique em <b>Adicionar</b>.</li>
+          <li>Na barra de cima, escolha a função <b>autorizar</b> e clique em <b>Executar</b>. O Google avisa que não verificou o app, porque ele é seu: clique em <b>Revisar permissões</b>, <b>Avançado</b>, <b>Acessar</b>, marque <b>todas as caixinhas</b> e continue. Embaixo tem de aparecer <b>TUDO CERTO</b>.</li>
           <li>Clique em <b>Implantar → Nova implantação</b>. Na engrenagem, escolha <b>App da Web</b>.</li>
           <li>Em <b>Executar como</b>, deixe <b>Eu</b>. Em <b>Quem pode acessar</b>, escolha <b>Qualquer pessoa</b>. Clique em <b>Implantar</b>.</li>
-          <li>Autorize com a sua conta. O Google avisa que não verificou o app, porque ele é seu: clique em <b>Avançado</b>, depois em <b>Acessar</b>, e permita tudo o que ele pedir.</li>
           <li>Copie o endereço {update ? "novo, " : ""}que termina em <b>/exec</b>{update ? "," : ""} e cole aqui.</li>
         </ol>
         <Field label="Endereço do script"><input value={v.url} inputMode="url" autoComplete="off" placeholder="https://script.google.com/macros/s/…/exec" onChange={(e) => setV((o) => ({ ...o, url: e.target.value }))} /></Field>
@@ -189,7 +189,7 @@ export default function Backup() {
             <li><div><b>Google Drive</b><span className="muted">{data.drive.on ? `Pasta Backups DeltaTV${data.drive.mode === "whole" ? ", separada por dia" : ""}, guarda 30 dias${sentAt(data.drive)}` : "Desligado. Não precisa de conta no Google Cloud."}</span></div>
               <button className="btn sm" onClick={() => setModal({ type: data.drive.on ? "drive-off" : "drive" })}>{data.drive.on ? "Desligar" : "Ligar"}</button>
               {data.drive.on && data.drive.error && <p className="bk-alert">O último envio falhou. {data.drive.error}</p>}
-              {data.drive.on && data.drive.mode !== "whole" && <div className="bk-alert bk-fix"><span>{data.drive.mode === "api" ? "Backup grande ainda vai dividido: falta adicionar o serviço Drive API no script (passo 3)." : "Atualize o código do script para o backup ir inteiro e cada dia ter a sua pasta."}</span><button className="btn sm" onClick={() => setModal({ type: "drive", update: true })}>Atualizar</button></div>}</li>
+              {data.drive.on && data.drive.mode !== "whole" && <div className="bk-alert bk-fix"><span>{data.drive.mode === "api" ? "Backup grande ainda vai dividido: falta adicionar o serviço Drive API no script (passo 3)." : data.drive.mode === "permission" ? "Backup grande ainda vai dividido: falta uma permissão no script (passo 4)." : "Atualize o código do script para o backup ir inteiro e cada dia ter a sua pasta."}</span><button className="btn sm" onClick={() => setModal({ type: "drive", update: true })}>Atualizar</button></div>}</li>
           </ul>
         </section>
       )}
