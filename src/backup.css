@@ -49,3 +49,12 @@
 @keyframes bk-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.bk-spin{animation-duration:4s}}
 @media (max-width:640px){.bk-list li>div:first-child{flex-basis:200px}.bk-list li .bk-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}.bk-top .btn,.bk-form>.btn{width:100%}}
+.bk-run{display:grid;gap:10px;position:sticky;top:68px;z-index:12;border-color:var(--brand)}
+.bk-run-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bk-run .bk-bar{flex:none}
+.bk-bar.moving i{width:30%;border-radius:99px;transition:none;animation:bk-move 1.4s ease-in-out infinite alternate}
+@keyframes bk-move{from{margin-left:0}to{margin-left:70%}}
+@media (prefers-reduced-motion:reduce){.bk-bar.moving i{animation-duration:6s}}
+.bk-list li>.badge{flex:none}
+.bk-list li>.bk-fix{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
+.bk-fix span{flex:1 1 240px}

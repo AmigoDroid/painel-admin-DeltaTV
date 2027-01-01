@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { downloadBackup, fmtSize, joinParts, setRestore, uploadBackup, waitJob } from "../backup-api.js";
-import { Field, LoadError, Modal, PasswordInput, fmtDateTime, useAction } from "../ui.jsx";
+import { Badge, Field, LoadError, Modal, PasswordInput, fmtDateTime, useAction, useUi } from "../ui.jsx";
 import "../backup.css";
 
 const KIND = { auto: "Automático", manual: "Feito por você", enviado: "Enviado", antes: "Cópia de antes da restauração" };
-const SENT = { mail: "E-mail enviado.", drive: "Backup guardado no Google Drive." };
+const DONE = { backup: "Backup pronto.", mail: "E-mail enviado.", drive: "Backup guardado no Google Drive." };
+const DOING = { backup: "Fazendo o backup", mail: "Enviando por e-mail", drive: "Enviando ao Google Drive", check: "Conferindo o arquivo", restore: "Restaurando o servidor" };
+const WAY = { mail: "E-mail", drive: "Google Drive" };
+const fmtSecs = (n) => (n < 60 ? `${n} s` : `${Math.floor(n / 60)} min ${n % 60} s`);
+const madeAt = (name) => { const m = /^deltatv-(\d{4})-(\d\d)-(\d\d)-(\d\d)-(\d\d)/.exec(name); return m ? `${m[3]}/${m[2]}/${m[1]}, ${m[4]}:${m[5]}` : name; };
 const num = (n) => Number(n || 0).toLocaleString("pt-BR"); const DAY = 86_400_000;
 const Account = ({ value, onChange }) => <Field label="Senha da sua conta neste painel"><input type="password" autoComplete="current-password" value={value} onChange={(e) => onChange(e.target.value)} /></Field>;
 
@@ -33,27 +37,28 @@ function AccountModal({ title, text, button, danger, action, onClose }) {
 }
 
 /** Liga o Google Drive sem conta no Google Cloud: um script na conta do dono recebe o arquivo e guarda na pasta dele. */
-function DriveModal({ onClose }) {
+function DriveModal({ update, onClose }) {
   const [code, setCode] = useState(""); const [copied, setCopied] = useState(false); const [v, setV] = useState({ url: "", account: "" }); const [error, setError] = useState(""); const [busy, setBusy] = useState(false); const box = useRef(null);
   useEffect(() => { let live = true; api("/admin/backup/drive").then((r) => live && setCode(r.code), (e) => live && setError(e.message)); return () => { live = false; }; }, []);
   const copy = async () => { try { await navigator.clipboard.writeText(code); } catch { box.current?.select(); document.execCommand?.("copy"); } setCopied(true); };
   const save = async (e) => { e.preventDefault(); setError(""); setBusy(true); try { onClose(await api("/admin/backup/drive", { method: "PUT", body: { url: v.url.trim(), accountPassword: v.account } })); } catch (x) { setError(x.message); setBusy(false); } };
   return (
-    <Modal title="Ligar o Google Drive" onClose={() => onClose(null)}>
+    <Modal title={update ? "Atualizar o Google Drive" : "Ligar o Google Drive"} onClose={() => onClose(null)}>
       <form className="bk-form" onSubmit={save}>
-        <p>Faça pelo computador, entrando na conta Google que vai guardar os backups.</p>
+        <p>{update ? "Faça pelo computador, na mesma conta Google de antes." : "Faça pelo computador, entrando na conta Google que vai guardar os backups."}</p>
         <ol className="bk-steps">
           <li><button type="button" className="btn sm" disabled={!code} onClick={copy}>{copied ? "Código copiado" : "Copiar código"}</button><textarea ref={box} className="bk-code" readOnly value={code} aria-label="Código do script" onFocus={(e) => e.target.select()} /></li>
-          <li>Abra <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">script.google.com</a>, apague o que estiver no editor, cole o código e salve.</li>
+          <li>{update ? <>Abra <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">script.google.com</a> e entre no projeto que você já criou. Apague todo o código, cole o novo e salve.</> : <>Abra <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">script.google.com</a>, apague o que estiver no editor, cole o código e salve.</>}</li>
+          <li>Na lateral esquerda, em <b>Serviços</b>, clique no <b>+</b>, escolha <b>Drive API</b> e clique em <b>Adicionar</b>.</li>
           <li>Clique em <b>Implantar → Nova implantação</b>. Na engrenagem, escolha <b>App da Web</b>.</li>
           <li>Em <b>Executar como</b>, deixe <b>Eu</b>. Em <b>Quem pode acessar</b>, escolha <b>Qualquer pessoa</b>. Clique em <b>Implantar</b>.</li>
-          <li>Autorize com a sua conta. O Google avisa que não verificou o app, porque ele é seu: clique em <b>Avançado</b>, depois em <b>Acessar</b>, e permita o Drive.</li>
-          <li>Copie o endereço que termina em <b>/exec</b> e cole aqui.</li>
+          <li>Autorize com a sua conta. O Google avisa que não verificou o app, porque ele é seu: clique em <b>Avançado</b>, depois em <b>Acessar</b>, e permita tudo o que ele pedir.</li>
+          <li>Copie o endereço {update ? "novo, " : ""}que termina em <b>/exec</b>{update ? "," : ""} e cole aqui.</li>
         </ol>
         <Field label="Endereço do script"><input value={v.url} inputMode="url" autoComplete="off" placeholder="https://script.google.com/macros/s/…/exec" onChange={(e) => setV((o) => ({ ...o, url: e.target.value }))} /></Field>
         <Account value={v.account} onChange={(account) => setV((o) => ({ ...o, account }))} />
         {error && <p className="bk-alert" role="alert">{error}</p>}
-        <button className="btn primary" disabled={busy || !v.url.trim() || !v.account}>{busy ? "Testando com o Google…" : "Testar e ligar"}</button>
+        <button className="btn primary" disabled={busy || !v.url.trim() || !v.account}>{busy ? "Testando com o Google…" : update ? "Testar e salvar" : "Testar e ligar"}</button>
       </form>
     </Modal>
   );
@@ -99,17 +104,52 @@ function RestoreModal({ file, ready, onClose }) {
   );
 }
 
+/** O que o servidor está fazendo agora, inclusive quando é o automático. Com mais de uma parte a barra mostra a conta; com uma só, mostra que está andando. */
+function Running({ job }) {
+  const known = Number.isFinite(job.percent);
+  return (
+    <section className="card bk-run" role="status">
+      <div className="bk-run-top"><b>{DOING[job.type]}</b><span className="muted">{job.auto ? "automático · " : ""}{fmtSecs(job.seconds)}</span></div>
+      <div className={`bk-bar${known ? "" : " moving"}`} role="progressbar" aria-label={DOING[job.type]} {...(known ? { "aria-valuenow": job.percent, "aria-valuemin": 0, "aria-valuemax": 100 } : {})}><i style={known ? { width: `${Math.max(4, job.percent)}%` } : undefined} /></div>
+      <span className="muted">{job.step}{known ? ` · ${job.percent}%` : "…"}{WAY[job.type] && job.seconds > 40 ? " Pode levar alguns minutos." : ""}</span>
+    </section>
+  );
+}
+
+function History({ sends }) {
+  const [all, setAll] = useState(false); const list = all ? sends : sends.slice(0, 6);
+  return (
+    <section className="card"><h3>Histórico de envios</h3>
+      {sends.length === 0 ? <p className="muted">Nenhum envio registrado ainda.</p> : (
+        <ul className="bk-list">{list.map((x) => (
+          <li key={x.id}><div><b>{WAY[x.way]} · {fmtDateTime(x.at)}</b><span className="muted">Backup de {madeAt(x.name)} · {fmtSize(x.size)}{x.parts > 1 ? ` em ${x.parts} partes` : ""} · levou {fmtSecs(x.seconds)}{x.auto ? " · automático" : ""}</span></div>
+            <Badge status={x.ok ? "active" : "blocked"} label={x.ok ? "Enviado" : "Falhou"} />{x.error && <p className="bk-alert">{x.error}</p>}</li>))}</ul>
+      )}
+      {sends.length > 6 && <button className="btn sm" onClick={() => setAll(!all)}>{all ? "Mostrar menos" : `Ver os ${sends.length}`}</button>}
+    </section>
+  );
+}
+
 export default function Backup() {
-  const [data, setData] = useState(null); const [error, setError] = useState(""); const [step, setStep] = useState(""); const [packages, setPackages] = useState(false); const [sent, setSent] = useState(null); const [modal, setModal] = useState(null); const pick = useRef(null); const stop = useRef(null); const run = useAction();
+  const [data, setData] = useState(null); const [error, setError] = useState(""); const [job, setJob] = useState(null); const [packages, setPackages] = useState(false); const [sent, setSent] = useState(null); const [modal, setModal] = useState(null); const pick = useRef(null); const stop = useRef(null); const seen = useRef(null); const run = useAction(); const { toast } = useUi();
   const load = useCallback(async () => { try { const d = await api("/admin/backup"); setData(d); setError(""); return d; } catch (e) { setError(e.message); return null; } }, []);
-  const follow = useCallback(async (done = "Backup pronto.") => { stop.current?.abort(); stop.current = new AbortController(); setStep("Preparando"); await run(async () => { try { await waitJob(setStep, stop.current.signal); } catch (e) { if (!e.aborted) throw e; } }, done); setStep(""); await load(); }, [load, run]);
-  useEffect(() => { void load().then((d) => { if (d?.job?.state !== "running") return; if (d.job.type === "backup") void follow(); if (SENT[d.job.type]) void follow(SENT[d.job.type]); }); return () => stop.current?.abort(); }, [load, follow]);
+  /** Recebe o trabalho atual do servidor. Quando um que estava andando termina, avisa e atualiza a tela. */
+  const receive = useCallback((j) => {
+    const old = seen.current; seen.current = j; setJob(j); if (old?.state !== "running" || (j?.id === old.id && j.state === "running")) return; void load();
+    if (!j) toast("O servidor reiniciou no meio. Confira a lista e tente de novo.", "bad"); else if (j.id === old.id && DONE[j.type]) toast(j.state === "done" ? DONE[j.type] : j.error, j.state === "done" ? "ok" : "bad");
+  }, [load, toast]);
+  useEffect(() => {
+    let live = true; let timer;
+    const tick = async () => { if (!document.hidden) { try { const { job: j } = await api("/admin/backup/job"); if (live) receive(j); } catch { /* servidor ocupado ou fora: tenta de novo */ } } if (live) timer = setTimeout(tick, seen.current?.state === "running" ? 1000 : 4000); };
+    void load().then(() => live && tick()); return () => { live = false; clearTimeout(timer); stop.current?.abort(); };
+  }, [load, receive]);
   useEffect(() => { if (sent === null) return undefined; const hold = (e) => e.preventDefault(); window.addEventListener("beforeunload", hold); return () => window.removeEventListener("beforeunload", hold); }, [sent]);
   if (!data) return error ? <LoadError error={error} onRetry={load} /> : <p className="muted">Carregando…</p>;
 
-  const make = async () => { if (await run(() => api("/admin/backup/run", { method: "POST", body: { packages } }))) await follow(); };
+  const begin = async (path, body = {}) => { const r = await run(() => api(path, { method: "POST", body })); if (r?.job) receive(r.job); };
+  const make = () => begin("/admin/backup/run", { packages });
   const take = async (f) => { if (await run(() => downloadBackup(f.name), "O download começou.")) void load(); };
-  const out = async (f, way) => { if (await run(() => api(`/admin/backup/files/${f.name}/send/${way}`, { method: "POST", body: {} }))) await follow(SENT[way]); };
+  const out = (f, way) => begin(`/admin/backup/files/${f.name}/send/${way}`);
   const send = async (e) => {
     const files = [...(e.target.files || [])]; e.target.value = ""; if (!files.length) return; const file = await run(async () => joinParts(files)); if (!file) return; setSent(0); const control = new AbortController(); stop.current = control;
     const r = await run(async () => { try { return await uploadBackup(file, { onProgress: setSent, signal: control.signal }); } catch (x) { if (x.aborted) return "cancelado"; throw x; } }); setSent(null);
@@ -117,12 +157,14 @@ export default function Backup() {
   };
   const own = data.files.filter((f) => f.kind === "auto" || f.kind === "manual"); const last = own[0]; const left = Math.max(...[data.lastDownload?.at, data.mail.sentAt, data.drive.sentAt].map((x) => Date.parse(x) || 0)); const away = Date.now() - left; const canMail = data.mail.configured && data.mail.to.length > 0;
   const ways = [canMail && "mail", data.drive.on && "drive"].filter(Boolean); const sentAt = (x) => (x.sentAt ? ` · último envio: ${fmtDateTime(x.sentAt)}` : ""); const failed = data.lastAuto && !data.lastAuto.ok && data.auto;
-  const busy = !!step || sent !== null;
+  const running = job?.state === "running"; const busy = running || sent !== null;
   return (
     <div className="bk">
       <div className="page-head"><h2>Backup e restauração</h2></div>
       {!data.automation && <section className="card bk-note warn"><div><b>Servidor de teste: automações paradas</b><p className="muted">Não manda mensagem, não renova e não faz backup sozinho. Ligue quando este for o servidor principal e o antigo estiver desligado.</p></div><button className="btn primary" onClick={() => setModal({ type: "automation" })}>Ligar automações</button></section>}
       {data.lastRestore?.state === "error" && Date.now() - Date.parse(data.lastRestore.at) < DAY && <section className="card bk-note bad"><div><b>A última restauração não terminou</b><p className="muted">{data.lastRestore.error}</p></div></section>}
+
+      {running && <Running job={job} />}
 
       {!data.ready ? (
         <section className="card"><h3>Ativar o backup</h3><p className="muted">Crie uma senha para trancar os arquivos. Depois disso, o servidor faz um backup por dia, de madrugada, e manda para o seu e-mail.</p><PasswordForm first submit="Ativar e fazer o primeiro backup" onSaved={(d) => { setData(d); void make(); }} /></section>
@@ -130,7 +172,7 @@ export default function Backup() {
         <section className="card">
           <div className="bk-top">
             <div><small className="muted">Último backup</small><strong>{last ? fmtDateTime(last.createdAt) : "Nenhum ainda"}</strong><span className="muted">{last ? `${fmtSize(last.size)} · ` : ""}{data.auto ? "automático todo dia, de madrugada" : "automático desligado"}</span></div>
-            <button className="btn primary" disabled={busy} onClick={make}>{step ? `${step}…` : "Fazer backup agora"}</button>
+            <button className="btn primary" disabled={busy} onClick={make}>Fazer backup agora</button>
           </div>
           {data.sizes.packages > 0 && <label className="bk-check"><input type="checkbox" checked={packages} disabled={busy} onChange={(e) => setPackages(e.target.checked)} /><span>Incluir os arquivos dos apps da loja (mais {fmtSize(data.sizes.packages)})</span></label>}
           {failed && <p className="bk-alert">O backup automático falhou: {data.lastAuto.error}</p>}
@@ -144,12 +186,14 @@ export default function Backup() {
             <li><div><b>E-mail</b><span className="muted">{!data.mail.on ? "Desligado" : canMail ? `${data.mail.to.join(", ")}${sentAt(data.mail)}` : data.mail.configured ? "A conta do superadmin não tem um e-mail válido." : "Falta configurar o envio de e-mail no servidor (SMTP_HOST e MAIL_FROM no .env)."}</span></div>
               <button className="btn sm" onClick={() => setModal({ type: "mail" })}>{data.mail.on ? "Desligar" : "Ligar"}</button>
               {data.mail.on && canMail && data.mail.error && <p className="bk-alert">O último envio falhou. {data.mail.error}</p>}</li>
-            <li><div><b>Google Drive</b><span className="muted">{data.drive.on ? `Pasta Backups DeltaTV, guarda 30 dias${sentAt(data.drive)}` : "Desligado. Não precisa de conta no Google Cloud."}</span></div>
+            <li><div><b>Google Drive</b><span className="muted">{data.drive.on ? `Pasta Backups DeltaTV${data.drive.mode === "whole" ? ", separada por dia" : ""}, guarda 30 dias${sentAt(data.drive)}` : "Desligado. Não precisa de conta no Google Cloud."}</span></div>
               <button className="btn sm" onClick={() => setModal({ type: data.drive.on ? "drive-off" : "drive" })}>{data.drive.on ? "Desligar" : "Ligar"}</button>
-              {data.drive.on && data.drive.error && <p className="bk-alert">O último envio falhou. {data.drive.error}</p>}</li>
+              {data.drive.on && data.drive.error && <p className="bk-alert">O último envio falhou. {data.drive.error}</p>}
+              {data.drive.on && data.drive.mode !== "whole" && <div className="bk-alert bk-fix"><span>{data.drive.mode === "api" ? "Backup grande ainda vai dividido: falta adicionar o serviço Drive API no script (passo 3)." : "Atualize o código do script para o backup ir inteiro e cada dia ter a sua pasta."}</span><button className="btn sm" onClick={() => setModal({ type: "drive", update: true })}>Atualizar</button></div>}</li>
           </ul>
         </section>
       )}
+      {data.ready && <History sends={data.sends} />}
 
       {data.files.length > 0 && (
         <section className="card"><h3>Backups neste servidor</h3>
@@ -174,7 +218,7 @@ export default function Backup() {
       {modal?.type === "delete" && <AccountModal title="Apagar backup" danger button="Apagar" text={`O backup de ${fmtDateTime(modal.file.createdAt)} some deste servidor e não volta.`} action={(accountPassword) => api(`/admin/backup/files/${modal.file.name}/delete`, { method: "POST", body: { accountPassword } })} onClose={(r) => { if (r) setData(r); setModal(null); }} />}
       {modal?.type === "auto" && <AccountModal title={data.auto ? "Desligar o backup automático" : "Ligar o backup automático"} button={data.auto ? "Desligar" : "Ligar"} text={data.auto ? "O servidor deixa de fazer backup sozinho. Os já feitos continuam aqui." : "O servidor volta a fazer um backup por dia, de madrugada."} action={(accountPassword) => api("/admin/backup/config", { method: "PUT", body: { auto: !data.auto, accountPassword } })} onClose={(r) => { if (r) setData(r); setModal(null); }} />}
       {modal?.type === "send" && <Modal title="Enviar backup" onClose={() => setModal(null)}><div className="bk-form"><p>Backup de <b>{fmtDateTime(modal.file.createdAt)}</b>, {fmtSize(modal.file.size)}.</p><div className="bk-actions"><button className="btn primary" onClick={() => { setModal(null); void out(modal.file, "drive"); }}>Para o Google Drive</button><button className="btn" onClick={() => { setModal(null); void out(modal.file, "mail"); }}>Por e-mail</button></div></div></Modal>}
-      {modal?.type === "drive" && <DriveModal onClose={(r) => { if (r) setData(r); setModal(null); }} />}
+      {modal?.type === "drive" && <DriveModal update={modal.update} onClose={(r) => { if (r) setData(r); setModal(null); }} />}
       {modal?.type === "drive-off" && <AccountModal title="Desligar o Google Drive" button="Desligar" text="Os próximos backups não vão mais para o Drive. Os que já estão lá continuam." action={(accountPassword) => api("/admin/backup/drive", { method: "PUT", body: { url: null, accountPassword } })} onClose={(r) => { if (r) setData(r); setModal(null); }} />}
       {modal?.type === "mail" && <AccountModal title={data.mail.on ? "Desligar o envio por e-mail" : "Ligar o envio por e-mail"} button={data.mail.on ? "Desligar" : "Ligar"} text={data.mail.on ? "Os próximos backups não vão mais por e-mail." : "Depois do backup da madrugada, o arquivo vai anexado para o e-mail do superadmin."} action={(accountPassword) => api("/admin/backup/config", { method: "PUT", body: { mail: !data.mail.on, accountPassword } })} onClose={(r) => { if (r) setData(r); setModal(null); }} />}
       {modal?.type === "automation" && <AccountModal title="Ligar automações" button="Ligar e reiniciar" text="Este servidor passa a mandar mensagens, renovar e cobrar como o principal. Confirme que o antigo está desligado. O painel fica fora por alguns segundos." action={(accountPassword) => api("/admin/backup/automation", { method: "POST", body: { accountPassword } })} onClose={(r) => { setModal(null); if (r) setTimeout(() => location.reload(), 9000); }} />}
