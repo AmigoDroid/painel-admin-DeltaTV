@@ -7,6 +7,12 @@ import "../backup.css";
 const KIND = { auto: "Automático", manual: "Feito por você", enviado: "Enviado", antes: "Cópia de antes da restauração" };
 const DONE = { backup: "Backup pronto.", mail: "E-mail enviado.", drive: "Backup guardado no Google Drive." };
 const DOING = { backup: "Fazendo o backup", mail: "Enviando por e-mail", drive: "Enviando ao Google Drive", check: "Conferindo o arquivo", restore: "Restaurando o servidor" };
+const MISSING = {
+  old: "Atualize o código do script para o backup ir inteiro e cada dia ter a sua pasta.",
+  api: "Backup grande ainda vai dividido: no editor do script, em Serviços, adicione o Drive API. Depois clique em Conferir.",
+  permission: "Backup grande ainda vai dividido: falta uma permissão no Google. Clique em Atualizar script e siga os passos.",
+  link: "Backup grande ainda vai dividido: falta uma permissão no Google. Clique em Dar permissão, marque todas as caixinhas e depois em Conferir.",
+};
 const WAY = { mail: "E-mail", drive: "Google Drive" };
 const fmtSecs = (n) => (n < 60 ? `${n} s` : `${Math.floor(n / 60)} min ${n % 60} s`);
 const madeAt = (name) => { const m = /^deltatv-(\d{4})-(\d\d)-(\d\d)-(\d\d)-(\d\d)/.exec(name); return m ? `${m[3]}/${m[2]}/${m[1]}, ${m[4]}:${m[5]}` : name; };
@@ -50,9 +56,8 @@ function DriveModal({ update, onClose }) {
           <li><button type="button" className="btn sm" disabled={!code} onClick={copy}>{copied ? "Código copiado" : "Copiar código"}</button><textarea ref={box} className="bk-code" readOnly value={code} aria-label="Código do script" onFocus={(e) => e.target.select()} /></li>
           <li>{update ? <>Abra <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">script.google.com</a> e entre no projeto que você já criou. Apague todo o código, cole o novo e salve.</> : <>Abra <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">script.google.com</a>, apague o que estiver no editor, cole o código e salve.</>}</li>
           <li>Na lateral esquerda, em <b>Serviços</b>, clique no <b>+</b>, escolha <b>Drive API</b> e clique em <b>Adicionar</b>.</li>
-          <li>Na barra de cima, escolha a função <b>autorizar</b> e clique em <b>Executar</b>. O Google avisa que não verificou o app, porque ele é seu: clique em <b>Revisar permissões</b>, <b>Avançado</b>, <b>Acessar</b>, marque <b>todas as caixinhas</b> e continue. Embaixo tem de aparecer <b>TUDO CERTO</b>.</li>
           <li>Clique em <b>Implantar → Nova implantação</b>. Na engrenagem, escolha <b>App da Web</b>.</li>
-          <li>Em <b>Executar como</b>, deixe <b>Eu</b>. Em <b>Quem pode acessar</b>, escolha <b>Qualquer pessoa</b>. Clique em <b>Implantar</b>.</li>
+          <li>Em <b>Executar como</b>, deixe <b>Eu</b>. Em <b>Quem pode acessar</b>, escolha <b>Qualquer pessoa</b>. Clique em <b>Implantar</b>. Se aparecer <b>Autorizar acesso</b>, clique em <b>Avançado</b>, <b>Acessar</b> e marque <b>todas as caixinhas</b>.</li>
           <li>Copie o endereço {update ? "novo, " : ""}que termina em <b>/exec</b>{update ? "," : ""} e cole aqui.</li>
         </ol>
         <Field label="Endereço do script"><input value={v.url} inputMode="url" autoComplete="off" placeholder="https://script.google.com/macros/s/…/exec" onChange={(e) => setV((o) => ({ ...o, url: e.target.value }))} /></Field>
@@ -143,11 +148,14 @@ export default function Backup() {
     const tick = async () => { if (!document.hidden) { try { const { job: j } = await api("/admin/backup/job"); if (live) receive(j); } catch { /* servidor ocupado ou fora: tenta de novo */ } } if (live) timer = setTimeout(tick, seen.current?.state === "running" ? 1000 : 4000); };
     void load().then(() => live && tick()); return () => { live = false; clearTimeout(timer); stop.current?.abort(); };
   }, [load, receive]);
+  const unsure = data?.drive.on && ["api", "permission"].includes(data.drive.mode) && !data.drive.link; const asked = useRef(false);
+  useEffect(() => { if (!unsure || asked.current) return; asked.current = true; api("/admin/backup/drive/check", { method: "POST", body: {} }).then(setData, () => {}); }, [unsure]); // ao abrir a tela, pergunta ao script o que falta de verdade
   useEffect(() => { if (sent === null) return undefined; const hold = (e) => e.preventDefault(); window.addEventListener("beforeunload", hold); return () => window.removeEventListener("beforeunload", hold); }, [sent]);
   if (!data) return error ? <LoadError error={error} onRetry={load} /> : <p className="muted">Carregando…</p>;
 
   const begin = async (path, body = {}) => { const r = await run(() => api(path, { method: "POST", body })); if (r?.job) receive(r.job); };
   const make = () => begin("/admin/backup/run", { packages });
+  const checkDrive = async () => { const r = await run(() => api("/admin/backup/drive/check", { method: "POST", body: {} })); if (!r) return; setData(r); toast(r.drive.mode === "whole" ? "Tudo certo: o backup agora vai inteiro." : "Ainda falta um passo. Veja o aviso.", r.drive.mode === "whole" ? "ok" : "bad"); };
   const take = async (f) => { if (await run(() => downloadBackup(f.name), "O download começou.")) void load(); };
   const out = (f, way) => begin(`/admin/backup/files/${f.name}/send/${way}`);
   const send = async (e) => {
@@ -174,7 +182,7 @@ export default function Backup() {
             <div><small className="muted">Último backup</small><strong>{last ? fmtDateTime(last.createdAt) : "Nenhum ainda"}</strong><span className="muted">{last ? `${fmtSize(last.size)} · ` : ""}{data.auto ? "automático todo dia, de madrugada" : "automático desligado"}</span></div>
             <button className="btn primary" disabled={busy} onClick={make}>Fazer backup agora</button>
           </div>
-          {data.sizes.packages > 0 && <label className="bk-check"><input type="checkbox" checked={packages} disabled={busy} onChange={(e) => setPackages(e.target.checked)} /><span>Incluir os arquivos dos apps da loja (mais {fmtSize(data.sizes.packages)})</span></label>}
+          {data.sizes.packages > 0 && <label className="bk-check"><input type="checkbox" checked={packages} disabled={busy} onChange={(e) => setPackages(e.target.checked)} /><span>Incluir os arquivos dos apps da loja (mais {fmtSize(data.sizes.packages)}). O automático vai sem eles.</span></label>}
           {failed && <p className="bk-alert">O backup automático falhou: {data.lastAuto.error}</p>}
           {last && away > 7 * DAY && <p className="bk-alert">{left ? `Faz ${Math.floor(away / DAY)} dias que nenhum backup sai desta VPS.` : "Nenhum backup saiu desta VPS ainda."} Se ela for perdida, os arquivos se perdem junto.</p>}
         </section>
@@ -189,7 +197,10 @@ export default function Backup() {
             <li><div><b>Google Drive</b><span className="muted">{data.drive.on ? `Pasta Backups DeltaTV${data.drive.mode === "whole" ? ", separada por dia" : ""}, guarda 30 dias${sentAt(data.drive)}` : "Desligado. Não precisa de conta no Google Cloud."}</span></div>
               <button className="btn sm" onClick={() => setModal({ type: data.drive.on ? "drive-off" : "drive" })}>{data.drive.on ? "Desligar" : "Ligar"}</button>
               {data.drive.on && data.drive.error && <p className="bk-alert">O último envio falhou. {data.drive.error}</p>}
-              {data.drive.on && data.drive.mode !== "whole" && <div className="bk-alert bk-fix"><span>{data.drive.mode === "api" ? "Backup grande ainda vai dividido: falta adicionar o serviço Drive API no script (passo 3)." : data.drive.mode === "permission" ? "Backup grande ainda vai dividido: falta uma permissão no script (passo 4)." : "Atualize o código do script para o backup ir inteiro e cada dia ter a sua pasta."}</span><button className="btn sm" onClick={() => setModal({ type: "drive", update: true })}>Atualizar</button></div>}</li>
+              {data.drive.on && data.drive.mode !== "whole" && <div className="bk-alert bk-fix"><span>{MISSING[data.drive.link ? "link" : data.drive.mode] || MISSING.old}</span><div className="bk-actions">
+                {data.drive.link && <a className="btn sm primary" href={data.drive.link} target="_blank" rel="noopener noreferrer">Dar permissão</a>}
+                {data.drive.mode !== "old" && <button className="btn sm" onClick={checkDrive}>Conferir</button>}
+                <button className="btn sm" onClick={() => setModal({ type: "drive", update: true })}>Atualizar script</button></div></div>}</li>
           </ul>
         </section>
       )}

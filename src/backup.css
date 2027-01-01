@@ -58,3 +58,4 @@
 .bk-list li>.badge{flex:none}
 .bk-list li>.bk-fix{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
 .bk-fix span{flex:1 1 240px}
+.bk-fix a.btn{text-decoration:none}
