@@ -54,7 +54,7 @@ export function adminPageAllowed(page, user) {
   if (page === "balanco") return user?.role === "superadmin" || user?.role === "admin";
   // Todo Admin pode pagar a DeltaTV; o superadmin acompanha em "Pagamentos dos Admins".
   if (page === "pagar-deltatv" || page === "minhas-vendas") return user?.role === "admin";
-  if (page === "security") return user?.role === "superadmin";
+  if (page === "security" || page === "backup") return user?.role === "superadmin";
   if (page === "network-finance" && user?.role === "admin") return Boolean(user.delegatedPermissions?.includes("network:billing:read") || user.delegatedPermissions?.includes("network:gateways:read"));
   if (user?.role === "superadmin") return true;
   // Revenda Pro tem API própria e isolada por rede (/admin/workspace/revenda-pro): todo Admin tem a sua.

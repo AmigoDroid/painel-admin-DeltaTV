@@ -1,6 +1,7 @@
 /** Catálogo de ações e sinônimos. Rotas existentes, nunca cria autorizações. */
 export const TASKS = [
- {label:"Central DeltaTV",route:"control",description:"Lotes, validade, sessões, permissões, relatórios e backup",keywords:["superadmin","impersonar","backup","papel","sessões","trial","teste"]},
+ {label:"Central DeltaTV",route:"control",description:"Lotes, validade, sessões, permissões, relatórios",keywords:["superadmin","impersonar","papel","sessões","trial","teste"]},
+  {"label": "Backup e restauração", "route": "backup", "description": "Copiar o servidor inteiro e restaurar em outra VPS", "keywords": ["backup", "restaurar", "copia", "segurança", "vps", "migrar", "servidor"]},
   {"label": "Cadastrar cliente", "actionId":"client.create", "route": "clients", "description": "Adicionar ou localizar um cliente e seus dispositivos", "keywords": ["novo", "cliente", "usuario", "cadastro", "cliente"]},
   {"label": "Cadastrar revenda", "route": "resellers", "description": "Cadastrar ou aprovar uma revenda", "keywords": ["nova", "revenda", "revendedor", "registro", "convite"]},
   {"label": "Cadastrar parceiro", "route": "partners", "description": "Gerenciar parceiros de conteúdo e pré-cadastros", "keywords": ["novo", "parceiro", "servidor"]},

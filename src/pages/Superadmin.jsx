@@ -71,7 +71,7 @@ const TABS = [
   ["messages", "Avisos para TVs"],
   ["broadcast", "Comunicado geral"],
   ["settings", "Configurações"],
-  ["backup", "Backup e importação"],
+  ["backup", "Exportar e importar dados"],
 ];
 const saveFile = (name, content, type = "application/json") => {
   const url = URL.createObjectURL(new Blob([content], { type })),
@@ -1569,9 +1569,9 @@ function Backup() {
   return (
     <section className="control-form">
       <p>
-        Backup lógico cifrado com senha, com limite de 50 mil registros e 20 MB
-        antes da compressão. Para bases maiores, use o procedimento com{" "}
-        <code>pg_dump</code> documentado na entrega.
+        Exporta só os registros, com limite de 50 mil e 20 MB. Para copiar o
+        servidor inteiro ou mudar de VPS, use{" "}
+        <a href="#backup">Backup e restauração</a>.
       </p>
       <Field label="Senha do arquivo (mínimo 16 caracteres)">
         <input

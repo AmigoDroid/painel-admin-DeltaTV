@@ -38,6 +38,7 @@ export const WORK_AREAS = {
   ]},
   'area/administracao': {id:'area/administracao',label:'Administração',icon:'users',description:'Controle de usuários, auditoria, lixeira e comunicação administrativa.',items:[
     {id:'global-config',page:'global-config',label:'Configurações Globais',description:'Gateways, webhooks, teste grátis, Player Web e custos',icon:'users'},
+    {id:'backup',page:'backup',label:'Backup e restauração',description:'Copiar o servidor inteiro e restaurar em outra VPS',icon:'backup'},
     {id:'users',page:'users',label:'Usuários e acessos',description:'Controle de contas administrativas',icon:'users'},
     {id:'audit',page:'audit',label:'Auditoria',description:'Eventos e ações da plataforma',icon:'audit'},
     {id:'trash',page:'trash',label:'Lixeira',description:'Recuperação e exclusão definitiva',icon:'trash'},

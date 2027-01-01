@@ -45,6 +45,8 @@ import { InstallButton } from "./install.jsx";
 import SuperadminBalance, { AdminBalance } from "./pages/Balance.jsx";
 import MySales, { AdminSalesOverview } from "./pages/AdminSales.jsx";
 import GlobalSettings from "./pages/GlobalSettings.jsx";
+import Backup from "./pages/Backup.jsx";
+import RestoreProgress from "./RestoreProgress.jsx";
 import Credits from "./pages/Credits.jsx";
 import DistributionNetwork from "./pages/DistributionNetwork.jsx";
 import Audit from "./pages/Audit.jsx";
@@ -111,6 +113,7 @@ const PAGES = {
   pricing: ["Pacotes de serviço", ServicePackages],
   "service-packages": ["Pacotes de serviço", ServicePackages],
   "global-config": ["Configurações Globais", GlobalSettings],
+  backup: ["Backup e restauração", Backup],
   commerce3: ["Planos SaaS e comissões", Commerce3],
   help: ["Central de Ajuda", HelpManagement],
   users: ["Usuários", Users],
@@ -135,7 +138,7 @@ const GROUPS = [
     items: ["balanco", "billing", "network-finance", "finance-networks", "minhas-vendas", "admin-sales", "pagar-deltatv", "admin-payments", "credits", "gateways"] },
   { id: "apps", section: "Negócio", label: "Apps e white label", icon: "whiteLabel", items: ["downloads", "clientApps", "whiteLabel"] },
   { id: "seguranca", section: "Administração", label: "Segurança e acessos", icon: "security", items: ["security", "users"] },
-  { id: "config", section: "Administração", label: "Configurações", icon: "settings", items: ["global-config", "conta"] },
+  { id: "config", section: "Administração", label: "Configurações", icon: "settings", items: ["global-config", "backup", "conta"] },
 ];
 // Ferramentas de infraestrutura: abertas para o Superadmin; para os demais ficam em "Mais ferramentas".
 const EXTRA_GROUPS = [
@@ -203,6 +206,12 @@ const ICONS = {
     <>
       <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" />
       <path d="M8.5 12l2.5 2.5 4.5-5" />
+    </>
+  ),
+  backup: (
+    <>
+      <ellipse cx="12" cy="6" rx="8" ry="3" />
+      <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
     </>
   ),
   vpsfiles: (
@@ -954,13 +963,15 @@ export default function App() {
   };
   return (
     <UiProvider>
-      {panelAllows("admin", auth?.user) ? (
-        <Shell key={auth.user.id} user={auth.user} />
-      ) : deviceMode ? (
-        <DeviceAccess onBack={() => toDevice(false)} />
-      ) : (
-        <Login onDeviceAccess={() => toDevice(true)} />
-      )}
+      <RestoreProgress>
+        {panelAllows("admin", auth?.user) ? (
+          <Shell key={auth.user.id} user={auth.user} />
+        ) : deviceMode ? (
+          <DeviceAccess onBack={() => toDevice(false)} />
+        ) : (
+          <Login onDeviceAccess={() => toDevice(true)} />
+        )}
+      </RestoreProgress>
     </UiProvider>
   );
 }
