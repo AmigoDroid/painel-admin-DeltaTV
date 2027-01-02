@@ -11,7 +11,7 @@ const MISSING = {
   old: "Atualize o código do script para o backup ir inteiro e cada dia ter a sua pasta.",
   api: "Backup grande ainda vai dividido: no editor do script, em Serviços, adicione o Drive API. Depois clique em Conferir.",
   permission: "Backup grande ainda vai dividido: falta uma permissão no Google. Clique em Atualizar script e siga os passos.",
-  link: "Backup grande ainda vai dividido: falta uma permissão no Google. Clique em Dar permissão, marque todas as caixinhas e depois em Conferir.",
+  link: "Backup grande ainda vai dividido: falta uma permissão no Google. Clique em Dar permissão, marque todas as caixinhas e depois em Conferir. Se abrir uma página de erro, há mais de uma conta Google aberta: clique em Atualizar script e veja como fazer.",
 };
 const WAY = { mail: "E-mail", drive: "Google Drive" };
 const fmtSecs = (n) => (n < 60 ? `${n} s` : `${Math.floor(n / 60)} min ${n % 60} s`);
@@ -52,6 +52,7 @@ function DriveModal({ update, onClose }) {
     <Modal title={update ? "Atualizar o Google Drive" : "Ligar o Google Drive"} onClose={() => onClose(null)}>
       <form className="bk-form" onSubmit={save}>
         <p>{update ? "Faça pelo computador, na mesma conta Google de antes." : "Faça pelo computador, entrando na conta Google que vai guardar os backups."}</p>
+        <p className="bk-alert">Tem mais de uma conta Google aberta no navegador? Faça a parte do Google numa <b>janela anônima</b>, só com essa conta. Com duas abertas, o Google não mostra o pedido de permissão.</p>
         <ol className="bk-steps">
           <li><button type="button" className="btn sm" disabled={!code} onClick={copy}>{copied ? "Código copiado" : "Copiar código"}</button><textarea ref={box} className="bk-code" readOnly value={code} aria-label="Código do script" onFocus={(e) => e.target.select()} /></li>
           <li>{update ? <>Abra <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">script.google.com</a> e entre no projeto que você já criou. Apague todo o código, cole o novo e salve.</> : <>Abra <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">script.google.com</a>, apague o que estiver no editor, cole o código e salve.</>}</li>
@@ -163,7 +164,7 @@ export default function Backup() {
     const r = await run(async () => { try { return await uploadBackup(file, { onProgress: setSent, signal: control.signal }); } catch (x) { if (x.aborted) return "cancelado"; throw x; } }); setSent(null);
     if (r?.name) { const d = await load(); const f = d?.files.find((x) => x.name === r.name); if (f) setModal({ type: "restore", file: f }); }
   };
-  const own = data.files.filter((f) => f.kind === "auto" || f.kind === "manual"); const last = own[0]; const left = Math.max(...[data.lastDownload?.at, data.mail.sentAt, data.drive.sentAt].map((x) => Date.parse(x) || 0)); const away = Date.now() - left; const canMail = data.mail.configured && data.mail.to.length > 0;
+  const own = data.files.filter((f) => f.kind === "auto" || f.kind === "manual"); const last = data.last || own[0]; const here = last && data.files.some((f) => f.name === last.name); const inDrive = last && data.sends.some((x) => x.way === "drive" && x.ok && x.name === last.name); const left = Math.max(...[data.lastDownload?.at, data.mail.sentAt, data.drive.sentAt].map((x) => Date.parse(x) || 0)); const away = Date.now() - left; const canMail = data.mail.configured && data.mail.to.length > 0;
   const ways = [canMail && "mail", data.drive.on && "drive"].filter(Boolean); const sentAt = (x) => (x.sentAt ? ` · último envio: ${fmtDateTime(x.sentAt)}` : ""); const failed = data.lastAuto && !data.lastAuto.ok && data.auto;
   const running = job?.state === "running"; const busy = running || sent !== null;
   return (
@@ -179,7 +180,7 @@ export default function Backup() {
       ) : (
         <section className="card">
           <div className="bk-top">
-            <div><small className="muted">Último backup</small><strong>{last ? fmtDateTime(last.createdAt) : "Nenhum ainda"}</strong><span className="muted">{last ? `${fmtSize(last.size)} · ` : ""}{data.auto ? "automático todo dia, de madrugada" : "automático desligado"}</span></div>
+            <div><small className="muted">Último backup</small><strong>{last ? fmtDateTime(last.createdAt) : "Nenhum ainda"}</strong><span className="muted">{last ? `${fmtSize(last.size)} · ` : ""}{inDrive ? "guardado no Google Drive · " : here ? "guardado nesta VPS · " : ""}{data.auto ? "automático todo dia, de madrugada" : "automático desligado"}</span></div>
             <button className="btn primary" disabled={busy} onClick={make}>Fazer backup agora</button>
           </div>
           {data.sizes.packages > 0 && <label className="bk-check"><input type="checkbox" checked={packages} disabled={busy} onChange={(e) => setPackages(e.target.checked)} /><span>Incluir os arquivos dos apps da loja (mais {fmtSize(data.sizes.packages)}). O automático vai sem eles.</span></label>}
@@ -189,12 +190,12 @@ export default function Backup() {
       )}
 
       {data.ready && (
-        <section className="card"><h3>Cópias fora desta VPS</h3><p className="muted">{data.auto ? "Vão sozinhas, depois do backup da madrugada." : "O automático está desligado: só vai o que você enviar pela lista."}</p>
+        <section className="card"><h3>Cópias fora desta VPS</h3><p className="muted">{data.auto ? data.drive.on ? "O backup da madrugada vai para os dois. O que você faz na hora vai só para o Google Drive." : "Vão sozinhas, depois do backup da madrugada." : "O automático está desligado: só vai o que você enviar pela lista."}</p>
           <ul className="bk-list">
             <li><div><b>E-mail</b><span className="muted">{!data.mail.on ? "Desligado" : canMail ? `${data.mail.to.join(", ")}${sentAt(data.mail)}` : data.mail.configured ? "A conta do superadmin não tem um e-mail válido." : "Falta configurar o envio de e-mail no servidor (SMTP_HOST e MAIL_FROM no .env)."}</span></div>
               <button className="btn sm" onClick={() => setModal({ type: "mail" })}>{data.mail.on ? "Desligar" : "Ligar"}</button>
               {data.mail.on && canMail && data.mail.error && <p className="bk-alert">O último envio falhou. {data.mail.error}</p>}</li>
-            <li><div><b>Google Drive</b><span className="muted">{data.drive.on ? `Pasta Backups DeltaTV${data.drive.mode === "whole" ? ", separada por dia" : ""}, guarda 30 dias${sentAt(data.drive)}` : "Desligado. Não precisa de conta no Google Cloud."}</span></div>
+            <li><div><b>Google Drive</b><span className="muted">{data.drive.on ? `Pasta Backups DeltaTV${data.drive.mode === "whole" ? ", separada por dia" : ""}, guarda 30 dias${sentAt(data.drive)}. Depois de enviado, o arquivo sai desta VPS.` : "Desligado. Não precisa de conta no Google Cloud."}</span></div>
               <button className="btn sm" onClick={() => setModal({ type: data.drive.on ? "drive-off" : "drive" })}>{data.drive.on ? "Desligar" : "Ligar"}</button>
               {data.drive.on && data.drive.error && <p className="bk-alert">O último envio falhou. {data.drive.error}</p>}
               {data.drive.on && data.drive.mode !== "whole" && <div className="bk-alert bk-fix"><span>{MISSING[data.drive.link ? "link" : data.drive.mode] || MISSING.old}</span><div className="bk-actions">
@@ -206,17 +207,18 @@ export default function Backup() {
       )}
       {data.ready && <History sends={data.sends} />}
 
-      {data.files.length > 0 && (
+      {(data.files.length > 0 || data.drive.on) && (
         <section className="card"><h3>Backups neste servidor</h3>
+          {data.files.length === 0 && <p className="muted">Nenhum arquivo aqui: os backups estão no Google Drive.</p>}
           <ul className="bk-list">{data.files.map((f) => (
             <li key={f.name}><div><b>{fmtDateTime(f.createdAt)}</b><span className="muted">{KIND[f.kind]} · {fmtSize(f.size)}{f.packages ? " · com os apps" : ""}</span></div>
               <div className="bk-actions"><button className="btn sm" onClick={() => take(f)}>Baixar</button>{ways.length > 0 && <button className="btn sm" disabled={busy} onClick={() => (ways.length > 1 ? setModal({ type: "send", file: f }) : out(f, ways[0]))}>{ways.length > 1 ? "Enviar" : ways[0] === "mail" ? "Enviar por e-mail" : "Enviar ao Drive"}</button>}<button className="btn sm" disabled={busy} onClick={() => setModal({ type: "restore", file: f })}>Restaurar</button><button className="btn sm danger" disabled={busy} onClick={() => setModal({ type: "delete", file: f })}>Apagar</button></div></li>))}</ul>
-          <p className="muted">Ficam os 7 últimos automáticos e os 5 últimos feitos por você. Espaço livre no disco: {fmtSize(data.free)}.</p>
+          <p className="muted">{data.drive.on ? "Aqui fica só o que ainda não foi para o Google Drive." : "Ficam os 7 últimos automáticos e os 5 últimos feitos por você."} Espaço livre no disco: {fmtSize(data.free)}.</p>
         </section>
       )}
 
-      <section className="card"><h3>Restaurar em outra VPS</h3>
-        <p className="muted">Na VPS nova, com o DeltaTV já instalado, abra esta tela e envie o arquivo que você baixou, recebeu por e-mail ou pegou no Drive. Se ele veio em partes, selecione todas juntas. Voltam o banco inteiro, as imagens, as chaves e os logins.</p>
+      <section className="card"><h3>Restaurar de um arquivo</h3>
+        <p className="muted">Serve para este servidor ou para uma VPS nova com o DeltaTV já instalado. Baixe o arquivo do Google Drive ou do e-mail e envie aqui. Se ele veio em partes, selecione todas juntas. Voltam o banco inteiro, as imagens, as chaves e os logins.</p>
         <input ref={pick} type="file" accept=".dtvbackup" multiple hidden onChange={send} />
         {sent === null ? <button className="btn" disabled={busy} onClick={() => pick.current.click()}>Enviar arquivo de backup</button>
           : <div className="bk-send"><div className="bk-bar" role="progressbar" aria-valuenow={sent} aria-valuemin={0} aria-valuemax={100} aria-label="Envio do backup"><i style={{ width: `${sent}%` }} /></div><span>{sent}%</span><button className="btn sm" onClick={() => stop.current?.abort()}>Cancelar</button></div>}
@@ -228,7 +230,7 @@ export default function Backup() {
       {modal?.type === "password" && <Modal title="Trocar a senha do backup" onClose={() => setModal(null)}><PasswordForm submit="Trocar a senha" onSaved={(d) => { setData(d); setModal(null); }} /></Modal>}
       {modal?.type === "delete" && <AccountModal title="Apagar backup" danger button="Apagar" text={`O backup de ${fmtDateTime(modal.file.createdAt)} some deste servidor e não volta.`} action={(accountPassword) => api(`/admin/backup/files/${modal.file.name}/delete`, { method: "POST", body: { accountPassword } })} onClose={(r) => { if (r) setData(r); setModal(null); }} />}
       {modal?.type === "auto" && <AccountModal title={data.auto ? "Desligar o backup automático" : "Ligar o backup automático"} button={data.auto ? "Desligar" : "Ligar"} text={data.auto ? "O servidor deixa de fazer backup sozinho. Os já feitos continuam aqui." : "O servidor volta a fazer um backup por dia, de madrugada."} action={(accountPassword) => api("/admin/backup/config", { method: "PUT", body: { auto: !data.auto, accountPassword } })} onClose={(r) => { if (r) setData(r); setModal(null); }} />}
-      {modal?.type === "send" && <Modal title="Enviar backup" onClose={() => setModal(null)}><div className="bk-form"><p>Backup de <b>{fmtDateTime(modal.file.createdAt)}</b>, {fmtSize(modal.file.size)}.</p><div className="bk-actions"><button className="btn primary" onClick={() => { setModal(null); void out(modal.file, "drive"); }}>Para o Google Drive</button><button className="btn" onClick={() => { setModal(null); void out(modal.file, "mail"); }}>Por e-mail</button></div></div></Modal>}
+      {modal?.type === "send" && <Modal title="Enviar backup" onClose={() => setModal(null)}><div className="bk-form"><p>Backup de <b>{fmtDateTime(modal.file.createdAt)}</b>, {fmtSize(modal.file.size)}. Se for para o Google Drive, ele sai desta VPS depois de enviado.</p><div className="bk-actions"><button className="btn primary" onClick={() => { setModal(null); void out(modal.file, "drive"); }}>Para o Google Drive</button><button className="btn" onClick={() => { setModal(null); void out(modal.file, "mail"); }}>Por e-mail</button></div></div></Modal>}
       {modal?.type === "drive" && <DriveModal update={modal.update} onClose={(r) => { if (r) setData(r); setModal(null); }} />}
       {modal?.type === "drive-off" && <AccountModal title="Desligar o Google Drive" button="Desligar" text="Os próximos backups não vão mais para o Drive. Os que já estão lá continuam." action={(accountPassword) => api("/admin/backup/drive", { method: "PUT", body: { url: null, accountPassword } })} onClose={(r) => { if (r) setData(r); setModal(null); }} />}
       {modal?.type === "mail" && <AccountModal title={data.mail.on ? "Desligar o envio por e-mail" : "Ligar o envio por e-mail"} button={data.mail.on ? "Desligar" : "Ligar"} text={data.mail.on ? "Os próximos backups não vão mais por e-mail." : "Depois do backup da madrugada, o arquivo vai anexado para o e-mail do superadmin."} action={(accountPassword) => api("/admin/backup/config", { method: "PUT", body: { mail: !data.mail.on, accountPassword } })} onClose={(r) => { if (r) setData(r); setModal(null); }} />}
